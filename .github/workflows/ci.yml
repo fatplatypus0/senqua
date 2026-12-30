@@ -11,12 +11,9 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
 
 env:
   CARGO_TERM_COLOR: always
-  GH_TOKEN: ${{ github.token }}
-  PR_NUMBER: ${{ github.event.pull_request.number }}
 
 jobs:
   check:
@@ -39,43 +36,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Formatting
         if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          cargo fmt
-          if git diff --color=never --exit-code > /dev/null; then
-            echo "clean"
-          else
-            { echo "## cargo fmt diff"; echo; echo '```diff'; git diff --color=never | head -c 60000; echo; echo '```'; } > body.md
-            gh pr comment "$PR_NUMBER" --body-file body.md || true
-            exit 1
-          fi
+        run: cargo fmt --check
       - name: Lints
-        shell: bash
-        run: |
-          if cargo clippy --all-targets -- -D warnings > diag.txt 2>&1; then
-            echo "clean"
-          else
-            { echo "## clippy (${RUNNER_OS})"; echo; echo '```text'; tail -c 60000 diag.txt; echo; echo '```'; } > body.md
-            gh pr comment "$PR_NUMBER" --body-file body.md || true
-            exit 1
-          fi
+        run: cargo clippy --all-targets -- -D warnings
       - name: Tests
-        shell: bash
-        run: |
-          if cargo test > diag.txt 2>&1; then
-            echo "clean"
-          else
-            { echo "## cargo test (${RUNNER_OS})"; echo; echo '```text'; tail -c 60000 diag.txt; echo; echo '```'; } > body.md
-            gh pr comment "$PR_NUMBER" --body-file body.md || true
-            exit 1
-          fi
+        run: cargo test
       - name: Release build
-        shell: bash
-        run: |
-          if cargo build --release > diag.txt 2>&1; then
-            echo "clean"
-          else
-            { echo "## cargo build --release (${RUNNER_OS})"; echo; echo '```text'; tail -c 60000 diag.txt; echo; echo '```'; } > body.md
-            gh pr comment "$PR_NUMBER" --body-file body.md || true
-            exit 1
-          fi
+        run: cargo build --release
