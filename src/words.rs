@@ -234,14 +234,9 @@ pub fn paint(p: &Painter, pos: Pos2, galley: &Arc<Galley>, sung: f32, dim: Color
     }
 }
 
-/// A line of lyrics broken into rows, with its words in reading order; centered across `max` when asked.
-pub fn layout(p: &Painter, line: &str, font: FontId, max: f32, center: bool) -> Arc<Galley> {
+/// A line of lyrics broken into rows, with its words in reading order.
+pub fn layout(p: &Painter, line: &str, font: FontId, max: f32) -> Arc<Galley> {
     let line = if rtl::has(line) { rtl::arranged(p, line, &font, max, usize::MAX) } else { line.to_owned() };
-    if center && !rtl::has(&line) {
-        let mut job = eframe::egui::text::LayoutJob::simple(line, font, Color32::WHITE, max);
-        job.halign = eframe::egui::Align::Center;
-        return p.layout_job(job);
-    }
     p.layout(line, font, Color32::WHITE, max)
 }
 

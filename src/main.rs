@@ -3590,9 +3590,13 @@ impl App {
                             None => TEXT2,
                         };
                         let font = FontId::new(if l.synced { 32.0 } else { 26.0 } * scale, face.clone().unwrap_or_else(serif));
-                        let galley = words::layout(ui.painter(), line, font, ui.available_width(), align == LyricAlign::Center);
-                        let (rect, r) = ui.allocate_exact_size(galley.size(), if l.synced { Sense::click() } else { Sense::hover() });
+                        let max_w = ui.available_width();
+                        let galley = words::layout(ui.painter(), line, font, max_w);
+                        let (rect, r) = ui.allocate_exact_size(vec2(max_w, galley.size().y), if l.synced { Sense::click() } else { Sense::hover() });
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, line));
+                        // centered strictly inside the column: half a long line may never cross either edge
+                        let dx = if align == LyricAlign::Center { ((max_w - galley.size().x) / 2.0).max(0.0) } else { 0.0 };
+                        let at = pos2(rect.left() + dx, rect.top());
                         let p = ui.painter();
                         let timed = l.words.get(i).filter(|w| !w.is_empty() && l.synced);
                         let current = Some(i) == cur;
@@ -3601,12 +3605,12 @@ impl App {
                             let halo = lit.gamma_multiply(0.32 * glow);
                             for k in 0..8 {
                                 let a = k as f32 * (std::f32::consts::TAU / 8.0);
-                                p.galley_with_override_text_color(rect.min + vec2(a.cos() * 2.5, a.sin() * 2.5), galley.clone(), halo);
+                                p.galley_with_override_text_color(at + vec2(a.cos() * 2.5, a.sin() * 2.5), galley.clone(), halo);
                             }
                         }
                         if current && (fill == LyricFill::Line || timed.is_none()) {
                             // the whole line lights at once, or there are no words to follow
-                            p.galley_with_override_text_color(rect.min, galley, lit);
+                            p.galley_with_override_text_color(at, galley, lit);
                         } else if let Some(words) = timed.filter(|_| current) {
                             // the line itself is there a moment early; its words are lit as they're heard
                             let sung = words::sung(words, (pos - 0.27 - *ts) / l.pace);
@@ -3615,12 +3619,12 @@ impl App {
                                 LyricFill::Crisp => (sung, 0.0),
                                 _ => (sung, words::EDGE),
                             };
-                            words::paint(p, rect.min, &galley, sung, dim, lit, edge);
+                            words::paint(p, at, &galley, sung, dim, lit, edge);
                             if self.engine.as_ref().is_ok_and(|e| !e.paused()) {
                                 ui.ctx().request_repaint_after(Duration::from_millis(16));
                             }
                         } else {
-                            p.galley_with_override_text_color(rect.min, galley, col);
+                            p.galley_with_override_text_color(at, galley, col);
                         }
                         if l.synced && Some(i) == cur && timed.is_none() {
                             let end = l.lines.get(i + 1).map(|(next, _)| *next).unwrap_or(*ts + 4.0);
