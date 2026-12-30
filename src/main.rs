@@ -3561,11 +3561,12 @@ impl App {
         // how the page draws, taken from the settings once: reading them while a timed line draws would borrow the player too
         let look = {
             let s = &self.lib.settings;
-            let face = if s.lyric_font.is_empty() || !theme::is_family(&s.lyric_font) { None } else { Some(FontFamily::Name(s.lyric_font.clone())) };
+            let face = if s.lyric_font.is_empty() || !theme::is_family(&s.lyric_font) { None } else { Some(FontFamily::Name(s.lyric_font.clone().into())) };
             let lit = s.lyric_lit.as_deref().and_then(theme::hex).unwrap_or(TEXT);
             let dim = s.lyric_dim.as_deref().and_then(theme::hex).unwrap_or(white(120));
             (s.lyric_size.clamp(0.7, 1.6), s.lyric_gap.clamp(4.0, 36.0), s.lyric_glow.clamp(0.0, 1.0), s.lyric_fill, s.lyric_align, face, lit, dim)
         };
+        let (scale, gap, glow, fill, align, face, lit, dim) = look;
         let mut seek = None;
         match self.lyrics.get(&t.key()) {
             None | Some(Err(_)) => {}
@@ -6454,17 +6455,15 @@ fn style(ctx: &egui::Context) {
     let fallback = fonts.families[&FontFamily::Proportional].clone();
     let after = |own: &[&str]| [own.iter().map(|s| s.to_string()).collect(), fallback.clone()].concat();
     // the fonts dropped in ~/.config/sonavelt/fonts, each registered under its file name, so a face can be picked
-    let mut registered: Vec<String> = ["bricolage", "bricolage-sb", "instrument", "dmmono", "european", "european-sb", "arabic", "arabic-sb"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    let mut registered: Vec<String> =
+        ["bricolage", "bricolage-sb", "instrument", "dmmono", "european", "european-sb", "arabic", "arabic-sb"].iter().map(|s| s.to_string()).collect();
     for (name, bytes) in theme::user_fonts() {
         fonts.font_data.insert(name.clone(), egui::FontData::from_owned(bytes).into());
         registered.push(name);
     }
     // every pickable face gets a family of its own name, so text can be asked for it by name
     for name in &registered {
-        fonts.families.entry(FontFamily::Name(name.clone())).or_insert_with(|| [name.clone()].into_iter().chain(fallback.clone()).collect());
+        fonts.families.entry(FontFamily::Name(name.clone().into())).or_insert_with(|| [name.clone()].into_iter().chain(fallback.clone()).collect());
     }
     theme::register_families(registered.iter().map(String::as_str));
     // the face you picked leads the interface; the heading one leads the serif, which the lyrics draw in
@@ -8135,11 +8134,8 @@ fn font_pick(ui: &mut Ui, id: &str, value: &mut String, bundled: &str) {
     egui::ComboBox::from_id_salt(id).selected_text(shown).width(220.0).show_ui(ui, |ui| {
         ui.selectable_value(value, String::new(), format!("{bundled} (bundled)"));
         for name in choices {
-            let text = if theme::is_family(&name) {
-                RichText::new(&name).font(FontId::new(14.0, FontFamily::Name(name.clone())))
-            } else {
-                RichText::new(&name)
-            };
+            let font = FontId::new(14.0, FontFamily::Name(name.as_str().into()));
+            let text = if theme::is_family(&name) { RichText::new(&name).font(font) } else { RichText::new(&name) };
             ui.selectable_value(value, name, text);
         }
     });

@@ -3,6 +3,7 @@
 
 use eframe::egui::{Color32, FontFamily};
 use std::collections::HashSet;
+use std::sync::LazyLock;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -38,11 +39,11 @@ pub fn heading_font() -> Option<String> {
 }
 
 /// The family names `style` has registered: the bundled faces and the user's own. Text can only be drawn in these.
-static FAMILIES: RwLock<HashSet<String>> = RwLock::new(HashSet::new());
+static FAMILIES: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(|| RwLock::new(HashSet::new()));
 
 /// Records the faces that can be drawn. `style` calls it once its fonts are in.
 pub fn register_families<'a>(names: impl Iterator<Item = &'a str>) {
-    *FAMILIES.write().unwrap_or_else(|e| e.into_inner()) = names.collect();
+    *FAMILIES.write().unwrap_or_else(|e| e.into_inner()) = names.map(str::to_owned).collect();
 }
 
 /// True when text can be drawn in this face: it was registered by `style`.
