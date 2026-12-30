@@ -2,6 +2,107 @@
 //! white text at a few opacities, and an accent picked from the cover.
 
 use eframe::egui::{Color32, FontFamily};
+use std::collections::HashSet;
+use std::sync::LazyLock;
+use std::sync::RwLock;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// The corner radius scale, set from settings and read by every rounded surface. 1.0 is the app's usual.
+static RADIUS: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+/// The chosen interface face, by the name it is registered under.
+static UI_FONT: RwLock<Option<String>> = RwLock::new(None);
+/// The chosen heading and lyrics face.
+static HEADING_FONT: RwLock<Option<String>> = RwLock::new(None);
+
+/// The faces the app bundles, offered in the font pickers.
+pub const FACES: &[&str] = &["bricolage", "european", "instrument", "dmmono"];
+
+pub fn set_radius(scale: f32) {
+    RADIUS.store(scale.clamp(0.5, 1.5).to_bits(), Ordering::Relaxed);
+}
+
+pub fn radius() -> f32 {
+    f32::from_bits(RADIUS.load(Ordering::Relaxed)).clamp(0.5, 1.5)
+}
+
+pub fn set_fonts(ui: &str, heading: &str) {
+    *UI_FONT.write().unwrap_or_else(|e| e.into_inner()) = if ui.is_empty() { None } else { Some(ui.to_owned()) };
+    *HEADING_FONT.write().unwrap_or_else(|e| e.into_inner()) = if heading.is_empty() { None } else { Some(heading.to_owned()) };
+}
+
+pub fn ui_font() -> Option<String> {
+    UI_FONT.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+pub fn heading_font() -> Option<String> {
+    HEADING_FONT.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The family names `style` has registered: the bundled faces and the user's own. Text can only be drawn in these.
+static FAMILIES: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(|| RwLock::new(HashSet::new()));
+
+/// Records the faces that can be drawn. `style` calls it once its fonts are in.
+pub fn register_families<'a>(names: impl Iterator<Item = &'a str>) {
+    *FAMILIES.write().unwrap_or_else(|e| e.into_inner()) = names.map(str::to_owned).collect();
+}
+
+/// True when text can be drawn in this face: it was registered by `style`.
+pub fn is_family(name: &str) -> bool {
+    FAMILIES.read().unwrap_or_else(|e| e.into_inner()).contains(name)
+}
+
+/// Reads the look settings into the values the UI paints with. Call before `style`, and again after a change.
+pub fn apply_settings(s: &crate::library::Settings) {
+    set_radius(s.radius);
+    set_fonts(&s.ui_font, &s.heading_font);
+}
+
+/// The names of the font files in `~/.config/sonavelt/fonts`, sorted, without reading the files themselves.
+pub fn user_font_names() -> Vec<String> {
+    let dir = crate::library::dir().join("fonts");
+    let Ok(entries) = std::fs::read_dir(&dir) else { return vec![] };
+    let mut out: Vec<String> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| matches!(p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str(), "ttf" | "otf" | "ttc"))
+        .filter_map(|p| p.file_stem()?.to_str().map(|s| s.to_owned()))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The font files in `~/.config/sonavelt/fonts`, by the name to register them under. `style` calls it;
+/// the pickers use `user_font_names`, which doesn't read the files.
+pub fn user_fonts() -> Vec<(String, Vec<u8>)> {
+    let dir = crate::library::dir().join("fonts");
+    let Ok(entries) = std::fs::read_dir(&dir) else { return vec![] };
+    let mut out: Vec<(String, Vec<u8>)> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| matches!(p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str(), "ttf" | "otf" | "ttc"))
+        .filter_map(|p| Some((p.file_stem()?.to_str()?.to_owned(), std::fs::read(&p).ok()?)))
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// Every face a picker can offer: the bundled ones and the user's own.
+pub fn font_choices() -> Vec<String> {
+    let mut out: Vec<String> = FACES.iter().map(|s| s.to_string()).collect();
+    out.extend(user_font_names());
+    out
+}
+
+/// `#rrggbb` to a colour, or None when it isn't one.
+pub fn hex(s: &str) -> Option<Color32> {
+    let s = s.trim().strip_prefix('#')?;
+    if !s.is_ascii() || s.len() != 6 {
+        return None;
+    }
+    let at = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).ok();
+    Some(Color32::from_rgb(at(0)?, at(2)?, at(4)?))
+}
 
 pub const INK: Color32 = Color32::from_rgb(9, 9, 11);
 pub const MENU: Color32 = Color32::from_rgb(24, 24, 28);

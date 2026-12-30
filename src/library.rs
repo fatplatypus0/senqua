@@ -110,6 +110,28 @@ pub enum Palette {
     Mono,
 }
 
+/// How the line being sung lights up.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub enum LyricFill {
+    /// Each word lights as it's sung, with a soft edge between sung and not yet.
+    #[default]
+    Word,
+    /// The whole line lights at once.
+    Line,
+    /// Word by word, with a hard edge instead of a gradient.
+    Crisp,
+    /// A wipe travels across the whole line.
+    Sweep,
+}
+
+/// Where the lyrics sit across their panel.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub enum LyricAlign {
+    #[default]
+    Center,
+    Left,
+}
+
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub enum Eq {
     #[default]
@@ -462,6 +484,34 @@ pub struct Settings {
     pub sides: Option<Sides>,
     /// With both sides there, the app opens on YouTube instead of music.
     pub opens_youtube: bool,
+    /// Accent colour as `#rrggbb`; None keeps the palette's, or the cover's.
+    pub accent: Option<String>,
+    /// Solid background colour as `#rrggbb`; None keeps the near-black ink.
+    pub bg_color: Option<String>,
+    /// Corner radius scale, 0.5 to 1.5; 1.0 is the app's usual.
+    pub radius: f32,
+    /// Interface face, by family name; empty keeps the bundled one.
+    pub ui_font: String,
+    /// Heading and lyrics face, by family name; empty keeps the bundled one.
+    pub heading_font: String,
+    /// Lyrics text scale, 0.7 to 1.6.
+    pub lyric_size: f32,
+    /// Lyrics face, by family name; empty keeps the heading face.
+    pub lyric_font: String,
+    /// How the sung line lights up.
+    pub lyric_fill: LyricFill,
+    /// Colour of the sung words, `#rrggbb`.
+    pub lyric_lit: Option<String>,
+    /// Colour of the words not sung yet, `#rrggbb`.
+    pub lyric_dim: Option<String>,
+    /// Where the lyrics sit across the panel.
+    pub lyric_align: LyricAlign,
+    /// Gap between lyric lines in points.
+    pub lyric_gap: f32,
+    /// Glow strength behind the sung words, 0 to 1.
+    pub lyric_glow: f32,
+    /// Path to a picture for the launcher icon.
+    pub app_icon: Option<String>,
 }
 
 /// What Sonavelt is used for: a side that isn't is out of sight and does nothing.
@@ -605,6 +655,20 @@ impl Default for Settings {
             artists_by_name: false,
             sides: None,
             opens_youtube: false,
+            accent: None,
+            bg_color: None,
+            radius: 1.0,
+            ui_font: String::new(),
+            heading_font: String::new(),
+            lyric_size: 1.0,
+            lyric_font: String::new(),
+            lyric_fill: LyricFill::default(),
+            lyric_lit: None,
+            lyric_dim: None,
+            lyric_align: LyricAlign::default(),
+            lyric_gap: 14.0,
+            lyric_glow: 0.0,
+            app_icon: None,
         }
     }
 }

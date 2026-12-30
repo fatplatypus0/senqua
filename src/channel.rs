@@ -522,7 +522,7 @@ fn small_post(ui: &mut Ui, art: &mut ArtCache, post: &Post, r: Rect, act: &mut O
 
 /// A post in full.
 fn post_card(ui: &mut Ui, art: &mut ArtCache, lib: &Library, c: &Channel, post: &Post, w: f32, act: &mut Option<Do>) {
-    egui::Frame::new().fill(white(12)).corner_radius(14).inner_margin(20).show(ui, |ui| {
+    egui::Frame::new().fill(white(12)).corner_radius(14.0 * radius()).inner_margin(20).show(ui, |ui| {
         ui.set_width(w - 40.0);
         let w = w - 40.0;
         ui.spacing_mut().item_spacing.y = 0.0;
