@@ -8127,14 +8127,19 @@ fn color_pick(ui: &mut Ui, id: &str, value: &mut Option<String>, presets: &[(&st
 }
 
 /// A picker of the bundled faces and the fonts dropped in ~/.config/sonavelt/fonts, each shown in its own face.
-/// Empty keeps the bundled one, named by `bundled`.
+/// Empty keeps the bundled one, named by `bundled`. A face too new to be drawn yet shows plainly; picking it
+/// registers it at once.
 fn font_pick(ui: &mut Ui, id: &str, value: &mut String, bundled: &str) {
     let choices = theme::font_choices();
     let shown = if value.is_empty() { bundled.to_owned() } else { value.clone() };
     egui::ComboBox::from_id_salt(id).selected_text(shown).width(220.0).show_ui(ui, |ui| {
         ui.selectable_value(value, String::new(), format!("{bundled} (bundled)"));
         for name in choices {
-            let text = RichText::new(&name).font(FontId::new(14.0, FontFamily::Name(name.clone())));
+            let text = if theme::is_family(&name) {
+                RichText::new(&name).font(FontId::new(14.0, FontFamily::Name(name.clone())))
+            } else {
+                RichText::new(&name)
+            };
             ui.selectable_value(value, name, text);
         }
     });
