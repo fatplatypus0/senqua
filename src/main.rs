@@ -55,7 +55,7 @@ use art::ArtCache;
 use base64::prelude::{BASE64_STANDARD as BASE64, Engine as _};
 use eframe::egui::{self, Align, Color32, CornerRadius, FontFamily, FontId, Key, Margin, Rect, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use egui_phosphor::fill;
-use library::{Action, Background, Binding, Eq, Library, Palette, Source, Track};
+use library::{Action, Background, Binding, Eq, Library, LyricAlign, LyricFill, Palette, Source, Track};
 use sources::Lyrics;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -97,8 +97,6 @@ fn main() -> eframe::Result {
     give_memory_back();
     library::migrate_from_rustwave();
     let Some(_running) = single::claim(&library::dir()) else { return Ok(()) };
-    #[cfg(target_os = "linux")]
-    install_desktop_entry();
     let mut app: Option<App> = None;
     loop {
         let options = eframe::NativeOptions {
@@ -200,6 +198,8 @@ impl Importing {
 }
 
 enum Msg {
+    /// The picture picked for the app launcher's icon.
+    AppIcon(Option<String>),
     /// The list of headphones, or the correction for a pair of them.
     Eq(eq::News),
     /// The Radio page's picks, and why each station for you is there.
@@ -642,9 +642,13 @@ struct App {
 impl App {
     fn new(cc: &eframe::CreationContext) -> Self {
         let ctx = cc.egui_ctx.clone();
-        style(&ctx);
         let (tx, rx) = channel();
         let mut lib = Library::load();
+        // the look the library asks for goes into the theme before the fonts and visuals are built
+        theme::apply_settings(&lib.settings);
+        style(&ctx);
+        #[cfg(target_os = "linux")]
+        install_desktop_entry(lib.settings.app_icon.as_deref());
         // saved stations keep the logo they had when saved; curated ones get today's link
         let curated = sources::curated_radios();
         for t in [&mut lib.favorites, &mut lib.recent].into_iter().chain(lib.playlists.values_mut()).flatten() {
@@ -2193,6 +2197,15 @@ impl App {
                         None => {}
                     }
                 }
+                Msg::AppIcon(picked) => {
+                    self.busy.remove("appicon");
+                    if let Some(path) = picked {
+                        self.lib.settings.app_icon = Some(path.clone());
+                        self.lib.save();
+                        #[cfg(target_os = "linux")]
+                        install_desktop_entry(Some(path.as_str()));
+                    }
+                }
                 Msg::ArtistPhotos(found, later) => {
                     self.busy.remove("photos");
                     later.iter().for_each(|n| _ = self.photos_asked.remove(&library::artist_key(n)));
@@ -2554,6 +2567,8 @@ impl App {
             Some(a) if palette == Palette::Artwork => (a.grid, a.accent),
             _ => viz::palette(palette),
         };
+        // a colour picked in the settings stays, whatever the palette or the cover suggests
+        let accent = self.lib.settings.accent.as_deref().and_then(theme::hex).unwrap_or(accent);
         let fading = self.aura.update(&grid, accent, dt);
         self.tray_tick();
         self.poll_radio_now();
@@ -3543,6 +3558,14 @@ impl App {
         let Some(t) = self.current.clone() else { return };
         let pos = self.position() + 0.35;
         let accent = self.aura.accent;
+        // how the page draws, taken from the settings once: reading them while a timed line draws would borrow the player too
+        let look = {
+            let s = &self.lib.settings;
+            let face = if s.lyric_font.is_empty() || !theme::is_family(&s.lyric_font) { None } else { Some(FontFamily::Name(s.lyric_font.clone())) };
+            let lit = s.lyric_lit.as_deref().and_then(theme::hex).unwrap_or(TEXT);
+            let dim = s.lyric_dim.as_deref().and_then(theme::hex).unwrap_or(white(120));
+            (s.lyric_size.clamp(0.7, 1.6), s.lyric_gap.clamp(4.0, 36.0), s.lyric_glow.clamp(0.0, 1.0), s.lyric_fill, s.lyric_align, face, lit, dim)
+        };
         let mut seek = None;
         match self.lyrics.get(&t.key()) {
             None | Some(Err(_)) => {}
@@ -3551,7 +3574,7 @@ impl App {
                 let changed = cur != self.lyric_line;
                 self.lyric_line = cur;
                 egui::ScrollArea::vertical().auto_shrink(false).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 14.0;
+                    ui.spacing_mut().item_spacing.y = gap;
                     ui.add_space(ui.available_height() * 0.32);
                     for (i, (ts, line)) in l.lines.iter().enumerate() {
                         if line.is_empty() {
@@ -3565,16 +3588,33 @@ impl App {
                             None if l.synced => white(110),
                             None => TEXT2,
                         };
-                        let font = FontId::new(if l.synced { 32.0 } else { 26.0 }, serif());
-                        let galley = words::layout(ui.painter(), line, font, ui.available_width());
+                        let font = FontId::new(if l.synced { 32.0 } else { 26.0 } * scale, face.clone().unwrap_or_else(serif));
+                        let galley = words::layout(ui.painter(), line, font, ui.available_width(), align == LyricAlign::Center);
                         let (rect, r) = ui.allocate_exact_size(galley.size(), if l.synced { Sense::click() } else { Sense::hover() });
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, line));
                         let p = ui.painter();
                         let timed = l.words.get(i).filter(|w| !w.is_empty() && l.synced);
-                        if let Some(words) = timed.filter(|_| Some(i) == cur) {
+                        let current = Some(i) == cur;
+                        // a soft light behind the sung words
+                        if current && glow > 0.0 {
+                            let halo = lit.gamma_multiply(0.32 * glow);
+                            for k in 0..8 {
+                                let a = k as f32 * (std::f32::consts::TAU / 8.0);
+                                p.galley_with_override_text_color(rect.min + vec2(a.cos() * 2.5, a.sin() * 2.5), galley.clone(), halo);
+                            }
+                        }
+                        if current && (fill == LyricFill::Line || timed.is_none()) {
+                            // the whole line lights at once, or there are no words to follow
+                            p.galley_with_override_text_color(rect.min, galley, lit);
+                        } else if let Some(words) = timed.filter(|_| current) {
                             // the line itself is there a moment early; its words are lit as they're heard
                             let sung = words::sung(words, (pos - 0.27 - *ts) / l.pace);
-                            words::paint(p, rect.min, &galley, sung, white(120), TEXT);
+                            let (sung, edge) = match fill {
+                                LyricFill::Word => (sung.floor(), 0.0),
+                                LyricFill::Crisp => (sung, 0.0),
+                                _ => (sung, words::EDGE),
+                            };
+                            words::paint(p, rect.min, &galley, sung, dim, lit, edge);
                             if self.engine.as_ref().is_ok_and(|e| !e.paused()) {
                                 ui.ctx().request_repaint_after(Duration::from_millis(16));
                             }
@@ -4870,7 +4910,7 @@ impl eframe::App for App {
                     ui.set_opacity(a);
                     egui::Frame::new()
                         .fill(Color32::from_rgb(30, 30, 34))
-                        .corner_radius(10)
+                        .corner_radius(10.0 * radius())
                         .inner_margin(Margin::symmetric(18, 10))
                         .stroke(Stroke::new(1.0, HAIR))
                         .show(ui, |ui| {
@@ -6037,14 +6077,45 @@ fn logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
 
 #[cfg(target_os = "linux")]
 /// Wayland takes window icons from a desktop entry, not from the app: install one (and the
-/// icon) the first time, which also puts Sonavelt in the app launcher.
-fn install_desktop_entry() {
+/// icon) the first time, which also puts Sonavelt in the app launcher. When `app_icon` is a
+/// picture of yours, it becomes the icon instead of the app's own mark.
+fn install_desktop_entry(app_icon: Option<&str>) {
     let Some(data) = dirs::data_dir() else { return };
     let exe = updater::current_exe();
     let icon = data.join("icons/hicolor/256x256/apps/sonavelt.png");
-    if !icon.exists() {
+    let marker = data.join("sonavelt-icon-source");
+    let from = app_icon.map(std::path::PathBuf::from).filter(|p| p.exists());
+    let want = from.as_ref().map(|p| p.to_string_lossy().to_string());
+    // only a changed choice rewrites the icon; none at all puts the app's own mark back
+    let stale = match (want.as_deref(), std::fs::read_to_string(&marker).ok()) {
+        (Some(w), Some(had)) => w != had.as_str(),
+        (Some(_), None) => true,
+        (None, Some(_)) => {
+            let _ = std::fs::remove_file(&marker);
+            true
+        }
+        (None, None) => !icon.exists(),
+    };
+    if stale {
+        let png = match from.map(image::open) {
+            Some(Ok(img)) => Some(img.resize(256, 256, image::imageops::FilterType::Lanczos3).to_rgba8()),
+            _ => None,
+        };
         let _ = std::fs::create_dir_all(icon.parent().unwrap());
-        let _ = image::save_buffer(&icon, &logo::rgba(256), 256, 256, image::ExtendedColorType::Rgba8);
+        let wrote = match png {
+            Some(img) => image::save_buffer(&icon, img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8),
+            None => image::save_buffer(&icon, &logo::rgba(256), 256, 256, image::ExtendedColorType::Rgba8),
+        };
+        if wrote.is_ok() {
+            match &want {
+                Some(w) => {
+                    let _ = std::fs::write(&marker, w);
+                }
+                None => {
+                    let _ = std::fs::remove_file(&marker);
+                }
+            }
+        }
     }
     let entry = data.join("applications/sonavelt.desktop");
     let body = format!(
@@ -6382,9 +6453,37 @@ fn style(ctx: &egui::Context) {
     // before egui's own, which is thin and has Greek and Cyrillic too
     let fallback = fonts.families[&FontFamily::Proportional].clone();
     let after = |own: &[&str]| [own.iter().map(|s| s.to_string()).collect(), fallback.clone()].concat();
-    fonts.families.insert(FontFamily::Proportional, after(&["bricolage", "european", "arabic"]));
-    fonts.families.insert(semibold(), after(&["bricolage-sb", "european-sb", "arabic-sb"]));
-    fonts.families.insert(serif(), after(&["instrument", "european", "arabic"]));
+    // the fonts dropped in ~/.config/sonavelt/fonts, each registered under its file name, so a face can be picked
+    let mut registered: Vec<String> = ["bricolage", "bricolage-sb", "instrument", "dmmono", "european", "european-sb", "arabic", "arabic-sb"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    for (name, bytes) in theme::user_fonts() {
+        fonts.font_data.insert(name.clone(), egui::FontData::from_owned(bytes).into());
+        registered.push(name);
+    }
+    // every pickable face gets a family of its own name, so text can be asked for it by name
+    for name in &registered {
+        fonts.families.entry(FontFamily::Name(name.clone())).or_insert_with(|| [name.clone()].into_iter().chain(fallback.clone()).collect());
+    }
+    theme::register_families(registered.iter().map(String::as_str));
+    // the face you picked leads the interface; the heading one leads the serif, which the lyrics draw in
+    let want_ui = theme::ui_font().filter(|n| registered.contains(n));
+    let want_heading = theme::heading_font().filter(|n| registered.contains(n));
+    let mut proportional = after(&["bricolage", "european", "arabic"]);
+    let mut semibold_family = after(&["bricolage-sb", "european-sb", "arabic-sb"]);
+    let mut serif_family = after(&["instrument", "european", "arabic"]);
+    if let Some(name) = &want_ui {
+        for family in [&mut proportional, &mut semibold_family] {
+            family.insert(0, name.clone());
+        }
+    }
+    if let Some(name) = &want_heading {
+        serif_family.insert(0, name.clone());
+    }
+    fonts.families.insert(FontFamily::Proportional, proportional);
+    fonts.families.insert(semibold(), semibold_family);
+    fonts.families.insert(serif(), serif_family);
     fonts.families.get_mut(&FontFamily::Monospace).unwrap().insert(0, "dmmono".into());
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     fonts.font_data.insert("icons".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Icons.ttf")).into());
@@ -6400,6 +6499,7 @@ fn style(ctx: &egui::Context) {
         o.input_options.line_scroll_speed = 80.0;
     });
     let mut v = egui::Visuals::dark();
+    let round = theme::radius();
     v.panel_fill = Color32::TRANSPARENT;
     v.window_fill = MENU;
     v.extreme_bg_color = white(16);
@@ -6407,13 +6507,13 @@ fn style(ctx: &egui::Context) {
     v.selection.bg_fill = white(60);
     v.selection.stroke = Stroke::new(1.0, white(90));
     v.hyperlink_color = TEXT;
-    v.window_corner_radius = CornerRadius::same(14);
-    v.menu_corner_radius = CornerRadius::same(14);
+    v.window_corner_radius = CornerRadius::from(14.0 * round);
+    v.menu_corner_radius = CornerRadius::from(14.0 * round);
     v.window_stroke = Stroke::new(1.0, HAIR);
     v.window_shadow = egui::Shadow { offset: [0, 12], blur: 32, spread: 0, color: black(120) };
     v.popup_shadow = v.window_shadow;
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open, &mut v.widgets.noninteractive] {
-        w.corner_radius = CornerRadius::same(8);
+        w.corner_radius = CornerRadius::from(8.0 * round);
         w.bg_stroke = Stroke::NONE;
         w.expansion = 0.0;
     }
@@ -6468,7 +6568,9 @@ impl App {
         let background = if self.face().is_none() { Background::Solid } else { s.background };
         match background {
             Background::Solid => {
-                p.rect_filled(r, 0, INK);
+                // a colour of your own when one was picked; the near-black ink otherwise
+                let ink = s.bg_color.as_deref().and_then(theme::hex).unwrap_or(INK);
+                p.rect_filled(r, 0, ink);
             }
             Background::BlurredCover => match self.face().and_then(|c| self.art.get(&c).map(|a| a.blur.clone())) {
                 Some(tex) => viz::blurred_cover(p, r, &tex, t, gain),
@@ -6756,6 +6858,7 @@ impl App {
     /// A new window opened on the existing state: rebind everything tied to the old context.
     fn attach(&mut self, cc: &eframe::CreationContext) {
         self.ctx = cc.egui_ctx.clone();
+        theme::apply_settings(&self.lib.settings);
         style(&self.ctx);
         self.ctx.set_zoom_factor(self.lib.settings.ui_scale);
         self.art = ArtCache::new(&self.ctx); // textures belonged to the old renderer
@@ -6850,7 +6953,7 @@ impl App {
     }
 
     fn setup(&mut self, ctx: &egui::Context) {
-        let frame = egui::Frame::new().fill(MENU).corner_radius(20).inner_margin(28).stroke(Stroke::new(1.0, HAIR));
+        let frame = egui::Frame::new().fill(MENU).corner_radius(20.0 * radius()).inner_margin(28).stroke(Stroke::new(1.0, HAIR));
         egui::Modal::new("setup".into()).frame(frame).show(ctx, |ui| {
             ui.set_width(584.0);
             ui.label(RichText::new("How should Sonavelt feel?").font(FontId::new(28.0, semibold())).color(TEXT));
@@ -6996,53 +7099,51 @@ impl App {
         }
         let missing = self.tools_missing.clone();
         let mut act = 0; // 1 install, 2 later, 3 check again
-        egui::Modal::new(egui::Id::new("tools")).frame(egui::Frame::new().fill(MENU).corner_radius(20).inner_margin(28).stroke(Stroke::new(1.0, HAIR))).show(
-            ctx,
-            |ui| {
-                ui.set_width(520.0);
-                ui.label(RichText::new("One more step").font(FontId::new(24.0, semibold())).color(TEXT));
-                ui.add_space(4.0);
-                ui.label(RichText::new("Sonavelt needs a few free programs, about 200 MB").color(TEXT2));
-                ui.add_space(16.0);
-                for name in NEEDED_TOOLS.iter().filter(|(n, _)| missing.contains(n)) {
-                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::hover());
-                    let p = ui.painter();
-                    let current = self.tools_install.as_ref().filter(|(n, _)| *n.lock().unwrap() == name.0).map(|(_, at)| at.load(Relaxed));
-                    p.text(r.left_center() + vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, icon::DOWNLOAD_SIMPLE, FontId::proportional(18.0), TEXT2);
-                    text(p, r.left_top() + vec2(40.0, 4.0), name.0, 15.0, TEXT, 200.0, semibold());
-                    text(p, r.left_top() + vec2(40.0, 24.0), name.1, 12.0, TEXT2, r.width() - 120.0, FontFamily::Proportional);
-                    if let Some(at) = current {
-                        p.text(r.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, format!("{}%", at / 10), FontId::monospace(12.0), TEXT2);
-                        let bar = Rect::from_min_size(r.left_bottom() + vec2(40.0, -2.0), vec2(r.width() - 40.0, 2.0));
-                        p.rect_filled(bar, 1, white(20));
-                        p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * at as f32 / 1000.0, 2.0)), 1, self.aura.accent);
+        let frame = egui::Frame::new().fill(MENU).corner_radius(20.0 * radius()).inner_margin(28).stroke(Stroke::new(1.0, HAIR));
+        egui::Modal::new(egui::Id::new("tools")).frame(frame).show(ctx, |ui| {
+            ui.set_width(520.0);
+            ui.label(RichText::new("One more step").font(FontId::new(24.0, semibold())).color(TEXT));
+            ui.add_space(4.0);
+            ui.label(RichText::new("Sonavelt needs a few free programs, about 200 MB").color(TEXT2));
+            ui.add_space(16.0);
+            for name in NEEDED_TOOLS.iter().filter(|(n, _)| missing.contains(n)) {
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::hover());
+                let p = ui.painter();
+                let current = self.tools_install.as_ref().filter(|(n, _)| *n.lock().unwrap() == name.0).map(|(_, at)| at.load(Relaxed));
+                p.text(r.left_center() + vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, icon::DOWNLOAD_SIMPLE, FontId::proportional(18.0), TEXT2);
+                text(p, r.left_top() + vec2(40.0, 4.0), name.0, 15.0, TEXT, 200.0, semibold());
+                text(p, r.left_top() + vec2(40.0, 24.0), name.1, 12.0, TEXT2, r.width() - 120.0, FontFamily::Proportional);
+                if let Some(at) = current {
+                    p.text(r.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, format!("{}%", at / 10), FontId::monospace(12.0), TEXT2);
+                    let bar = Rect::from_min_size(r.left_bottom() + vec2(40.0, -2.0), vec2(r.width() - 40.0, 2.0));
+                    p.rect_filled(bar, 1, white(20));
+                    p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * at as f32 / 1000.0, 2.0)), 1, self.aura.accent);
+                }
+            }
+            if let Some(e) = &self.tools_error {
+                ui.add_space(8.0);
+                ui.label(RichText::new(e).color(TEXT2));
+            }
+            ui.add_space(20.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                if self.tools_install.is_some() {
+                    ui.spinner();
+                    ui.label(RichText::new("Installing").color(TEXT2));
+                } else {
+                    let label = if self.tools_error.is_some() { "Try again" } else { "Install" };
+                    if pill(ui, &format!("{}  {label}", icon::DOWNLOAD_SIMPLE), self.aura.accent, INK).clicked() {
+                        act = 1;
+                    }
+                    if pill(ui, "I installed them", white(26), TEXT).on_hover_text("Look for them again").clicked() {
+                        act = 3;
+                    }
+                    if pill(ui, "Later", white(14), TEXT2).clicked() {
+                        act = 2;
                     }
                 }
-                if let Some(e) = &self.tools_error {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(e).color(TEXT2));
-                }
-                ui.add_space(20.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
-                    if self.tools_install.is_some() {
-                        ui.spinner();
-                        ui.label(RichText::new("Installing").color(TEXT2));
-                    } else {
-                        let label = if self.tools_error.is_some() { "Try again" } else { "Install" };
-                        if pill(ui, &format!("{}  {label}", icon::DOWNLOAD_SIMPLE), self.aura.accent, INK).clicked() {
-                            act = 1;
-                        }
-                        if pill(ui, "I installed them", white(26), TEXT).on_hover_text("Look for them again").clicked() {
-                            act = 3;
-                        }
-                        if pill(ui, "Later", white(14), TEXT2).clicked() {
-                            act = 2;
-                        }
-                    }
-                });
-            },
-        );
+            });
+        });
         match act {
             1 => {
                 let (current, at) = (Arc::new(Mutex::new(missing[0])), Arc::new(AtomicU32::new(0)));
@@ -7083,7 +7184,7 @@ impl App {
             .collect();
         let mut add = None;
         let resp = egui::Modal::new(egui::Id::new("picker"))
-            .frame(egui::Frame::new().fill(MENU).corner_radius(20).inner_margin(24).stroke(Stroke::new(1.0, HAIR)))
+            .frame(egui::Frame::new().fill(MENU).corner_radius(20.0 * radius()).inner_margin(24).stroke(Stroke::new(1.0, HAIR)))
             .show(ctx, |ui| {
                 ui.set_width(600.0);
                 ui.label(RichText::new(format!("Add to {name}")).font(FontId::new(24.0, semibold())).color(TEXT));
@@ -7174,6 +7275,7 @@ impl App {
                             Category::Profile => self.profile_settings(ui, accent),
                             Category::Appearance => {
                                 let s = &mut self.lib.settings;
+                                let mut pick_icon = false;
                                 group(ui, "Background", |ui| {
                                     row(ui, "Style", "", |ui| {
                                         segmented(
@@ -7199,6 +7301,12 @@ impl App {
                                             }
                                         });
                                     });
+                                    row(ui, "Accent", "The color of what's playing, the marks and the buttons that are on", |ui| {
+                                        color_pick(ui, "accent", &mut s.accent, &ACCENTS, viz::palette(Palette::Artwork).1, "Palette");
+                                    });
+                                    row(ui, "Background color", "For the solid background", |ui| {
+                                        color_pick(ui, "background", &mut s.bg_color, &BG_COLORS, INK, "Ink");
+                                    });
                                     row(ui, "Brightness", "", |ui| {
                                         if let (_, Some(v)) = slider(ui, 220.0, (s.brightness - 0.2) / 0.8, true, accent) {
                                             s.brightness = 0.2 + v * 0.8;
@@ -7211,7 +7319,72 @@ impl App {
                                     row(ui, "Interface size", "", |ui| {
                                         segmented(ui, &mut s.ui_scale, &[(0.9, "90%"), (1.0, "100%"), (1.1, "110%"), (1.25, "125%")]);
                                     });
+                                    row(ui, "Corner roundness", &format!("{}%", (s.radius.clamp(0.5, 1.5) * 100.0) as i32), |ui| {
+                                        if let (_, Some(v)) = slider(ui, 220.0, s.radius.clamp(0.5, 1.5) - 0.5, true, accent) {
+                                            s.radius = 0.5 + v;
+                                        }
+                                    });
+                                    row(ui, "Interface font", "The face of the words everywhere. Drop .ttf or .otf files in ~/.config/sonavelt/fonts", |ui| {
+                                        font_pick(ui, "interface font", &mut s.ui_font, "Bricolage");
+                                    });
+                                    row(ui, "Heading font", "The face of the titles and the lyrics", |ui| {
+                                        font_pick(ui, "heading font", &mut s.heading_font, "Instrument");
+                                    });
+                                    row(ui, "App icon", "The picture your app launcher shows", |ui| {
+                                        ui.horizontal(|ui| {
+                                            if ui.button("Choose image…").clicked() {
+                                                pick_icon = true;
+                                            }
+                                            if s.app_icon.is_some() && ui.button("Reset").clicked() {
+                                                s.app_icon = None;
+                                                #[cfg(target_os = "linux")]
+                                                install_desktop_entry(None);
+                                            }
+                                        });
+                                    });
                                 });
+                                group(ui, "Lyrics", |ui| {
+                                    row(ui, "Text size", &format!("{}%", (s.lyric_size.clamp(0.7, 1.6) * 100.0) as i32), |ui| {
+                                        if let (_, Some(v)) = slider(ui, 220.0, s.lyric_size.clamp(0.7, 1.6) - 0.7, true, accent) {
+                                            s.lyric_size = 0.7 + v * 0.9;
+                                        }
+                                    });
+                                    row(ui, "Font", "The face of the lyrics; it follows the heading font until you pick one", |ui| {
+                                        font_pick(ui, "lyrics font", &mut s.lyric_font, "Same as heading");
+                                    });
+                                    row(ui, "Highlight", "", |ui| {
+                                        segmented(
+                                            ui,
+                                            &mut s.lyric_fill,
+                                            &[(LyricFill::Word, "Word"), (LyricFill::Line, "Line"), (LyricFill::Crisp, "Crisp"), (LyricFill::Sweep, "Sweep")],
+                                        );
+                                    });
+                                    row(ui, "Alignment", "", |ui| {
+                                        segmented(ui, &mut s.lyric_align, &[(LyricAlign::Center, "Center"), (LyricAlign::Left, "Left")]);
+                                    });
+                                    row(ui, "Line spacing", &format!("{} pt", s.lyric_gap.clamp(4.0, 36.0) as i32), |ui| {
+                                        if let (_, Some(v)) = slider(ui, 220.0, (s.lyric_gap.clamp(4.0, 36.0) - 4.0) / 32.0, true, accent) {
+                                            s.lyric_gap = 4.0 + v * 32.0;
+                                        }
+                                    });
+                                    row(ui, "Glow", "A soft light behind the words being sung", |ui| {
+                                        if let (_, Some(v)) = slider(ui, 220.0, s.lyric_glow.clamp(0.0, 1.0), true, accent) {
+                                            s.lyric_glow = v;
+                                        }
+                                    });
+                                    row(ui, "Sung color", "The words as they're heard", |ui| {
+                                        color_pick(ui, "sung", &mut s.lyric_lit, &LIT_COLORS, TEXT, "App");
+                                    });
+                                    row(ui, "Waiting color", "The words not sung yet", |ui| {
+                                        color_pick(ui, "waiting", &mut s.lyric_dim, &DIM_COLORS, white(120), "App");
+                                    });
+                                });
+                                if pick_icon {
+                                    self.spawn("appicon", || {
+                                        let pic = picker::file("Choose an app icon", "Pictures", &["png", "jpg", "jpeg", "webp"]);
+                                        Msg::AppIcon(pic.map(|p| p.to_string_lossy().to_string()))
+                                    });
+                                }
                             }
                             Category::Music => {
                                 let s = &mut self.lib.settings;
@@ -7480,7 +7653,7 @@ impl App {
                                             let btn = egui::Button::new(RichText::new(label).font(FontId::monospace(12.0)).color(label_color))
                                                 .fill(fill)
                                                 .stroke(stroke)
-                                                .corner_radius(CornerRadius::same(6));
+                                                .corner_radius(CornerRadius::from(6.0 * radius()));
                                             if ui.add_sized([116.0, 26.0], btn).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                                 app.recording_shortcut = if recording { None } else { Some(action) };
                                                 app.shortcut_note = None;
@@ -7567,6 +7740,19 @@ impl App {
             self.apply_sound();
             if self.lib.settings.ui_scale != before.ui_scale {
                 ui.ctx().set_zoom_factor(self.lib.settings.ui_scale);
+            }
+            theme::apply_settings(&self.lib.settings);
+            // the fonts and visuals only read the look when they're built, so a change rebuilds them
+            let mut look_changed = self.lib.settings.radius != before.radius;
+            look_changed |= self.lib.settings.ui_font != before.ui_font;
+            look_changed |= self.lib.settings.heading_font != before.heading_font;
+            look_changed |= self.lib.settings.lyric_font != before.lyric_font;
+            if look_changed {
+                style(ui.ctx());
+            }
+            #[cfg(target_os = "linux")]
+            if self.lib.settings.app_icon != before.app_icon {
+                install_desktop_entry(self.lib.settings.app_icon.as_deref());
             }
             if !ui.input(|i| i.pointer.any_down()) {
                 self.lib.save();
@@ -7874,13 +8060,93 @@ fn qr(ui: &mut Ui, text: &str, size: f32) {
     }
 }
 
+/// Accent colours offered beside the ones the covers suggest.
+const ACCENTS: [(&str, Color32); 8] = [
+    ("Rose", Color32::from_rgb(225, 29, 72)),
+    ("Orange", Color32::from_rgb(234, 88, 12)),
+    ("Amber", Color32::from_rgb(217, 119, 6)),
+    ("Green", Color32::from_rgb(22, 163, 74)),
+    ("Teal", Color32::from_rgb(13, 148, 136)),
+    ("Blue", Color32::from_rgb(37, 99, 235)),
+    ("Violet", Color32::from_rgb(124, 58, 237)),
+    ("Pink", Color32::from_rgb(219, 39, 119)),
+];
+
+/// Deep colours for the solid background, dark enough for the app's light text.
+const BG_COLORS: [(&str, Color32); 6] = [
+    ("Slate", Color32::from_rgb(15, 18, 25)),
+    ("Navy", Color32::from_rgb(11, 17, 32)),
+    ("Plum", Color32::from_rgb(22, 15, 26)),
+    ("Moss", Color32::from_rgb(13, 20, 16)),
+    ("Graphite", Color32::from_rgb(28, 28, 30)),
+    ("Cocoa", Color32::from_rgb(24, 18, 14)),
+];
+
+/// Colours offered for the words being sung.
+const LIT_COLORS: [(&str, Color32); 5] = [
+    ("Cream", Color32::from_rgb(236, 226, 208)),
+    ("Snow", Color32::from_rgb(244, 244, 245)),
+    ("Amber", Color32::from_rgb(251, 191, 36)),
+    ("Rose", Color32::from_rgb(251, 113, 133)),
+    ("Sky", Color32::from_rgb(96, 165, 250)),
+];
+
+/// Colours offered for the words not sung yet.
+const DIM_COLORS: [(&str, Color32); 4] = [
+    ("Grey", Color32::from_rgb(120, 120, 120)),
+    ("Slate", Color32::from_rgb(82, 82, 91)),
+    ("Dust", Color32::from_rgb(150, 148, 140)),
+    ("Fog", Color32::from_rgb(100, 105, 115)),
+];
+
+/// A colour as `#rrggbb`, the way the settings keep one.
+fn to_hex(c: Color32) -> String {
+    format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())
+}
+
+/// Swatches and a hex field for a colour setting; empty means the app's usual for it, shown as the `reset` swatch.
+fn color_pick(ui: &mut Ui, id: &str, value: &mut Option<String>, presets: &[(&str, Color32)], reset: Color32, label: &str) {
+    let hex_id = egui::Id::new(id);
+    let current = value.as_deref().and_then(theme::hex).unwrap_or(reset);
+    ui.horizontal_wrapped(|ui| {
+        for (name, c) in presets {
+            if swatch(ui, name, *c, current == *c) {
+                *value = Some(to_hex(*c));
+            }
+        }
+        if swatch(ui, label, reset, value.is_none()) {
+            *value = None;
+        }
+        let mut text = ui.data_mut(|d| d.get_temp::<String>(hex_id).unwrap_or_default());
+        if ui.add(input(&mut text, "#e11d48", 120.0, 13.0)).changed() {
+            let text = text.trim().to_owned();
+            ui.data_mut(|d| d.insert_temp(hex_id, text.clone()));
+            *value = if text.is_empty() { None } else { theme::hex(&text).map(to_hex) };
+        }
+    });
+}
+
+/// A picker of the bundled faces and the fonts dropped in ~/.config/sonavelt/fonts, each shown in its own face.
+/// Empty keeps the bundled one, named by `bundled`.
+fn font_pick(ui: &mut Ui, id: &str, value: &mut String, bundled: &str) {
+    let choices = theme::font_choices();
+    let shown = if value.is_empty() { bundled.to_owned() } else { value.clone() };
+    egui::ComboBox::from_id_salt(id).selected_text(shown).width(220.0).show_ui(ui, |ui| {
+        ui.selectable_value(value, String::new(), format!("{bundled} (bundled)"));
+        for name in choices {
+            let text = RichText::new(&name).font(FontId::new(14.0, FontFamily::Name(name.clone())));
+            ui.selectable_value(value, name, text);
+        }
+    });
+}
+
 /// A panel of settings lines, under its name when it has one.
 fn group(ui: &mut Ui, name: &str, lines: impl FnOnce(&mut Ui)) {
     if !name.is_empty() {
         ui.label(RichText::new(name).font(FontId::new(15.0, semibold())).color(TEXT));
         ui.add_space(8.0);
     }
-    egui::Frame::new().fill(white(10)).corner_radius(14).stroke(Stroke::new(1.0, HAIR)).inner_margin(Margin::symmetric(20, 0)).show(ui, |ui| {
+    egui::Frame::new().fill(white(10)).corner_radius(14.0 * radius()).stroke(Stroke::new(1.0, HAIR)).inner_margin(Margin::symmetric(20, 0)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 0.0;
         lines(ui);

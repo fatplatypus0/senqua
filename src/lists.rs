@@ -109,7 +109,7 @@ fn bring(lib: &mut Library, b: Brought) {
 }
 
 pub(crate) fn window_frame() -> egui::Frame {
-    egui::Frame::new().fill(MENU).corner_radius(20).inner_margin(24).stroke(Stroke::new(1.0, HAIR))
+    egui::Frame::new().fill(MENU).corner_radius(20.0 * crate::theme::radius()).inner_margin(24).stroke(Stroke::new(1.0, HAIR))
 }
 
 pub(crate) fn window(ctx: &egui::Context, id: &str, w: f32, add: impl FnOnce(&mut Ui)) -> bool {
@@ -525,7 +525,7 @@ impl App {
     pub(crate) fn line_panel(&mut self, ui: &mut Ui, id: &str, act: &mut Option<Do>) {
         let Some(line) = self.tube.line.take() else { return };
         let at = line.at(id).unwrap_or(0);
-        egui::Frame::new().fill(white(12)).corner_radius(14).inner_margin(Margin { left: 14, right: 8, top: 12, bottom: 8 }).show(ui, |ui| {
+        egui::Frame::new().fill(white(12)).corner_radius(14.0 * radius()).inner_margin(Margin { left: 14, right: 8, top: 12, bottom: 8 }).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
             let w = head.width() - 44.0;

@@ -136,7 +136,7 @@ impl App {
             ctx,
             |ui| {
                 ui.set_opacity(rise);
-                egui::Frame::new().fill(MENU).stroke(Stroke::new(1.0, HAIR)).corner_radius(14).inner_margin(Margin::same(20)).show(ui, |ui| {
+                egui::Frame::new().fill(MENU).stroke(Stroke::new(1.0, HAIR)).corner_radius(14.0 * radius()).inner_margin(Margin::same(20)).show(ui, |ui| {
                     ui.set_width(320.0);
                     ui.spacing_mut().item_spacing.y = 6.0;
                     if place.is_none() {

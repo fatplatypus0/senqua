@@ -972,7 +972,7 @@ impl App {
         if self.tube.suggest {
             let (mut pick, mut forget) = (None, None);
             let area = egui::Area::new(id.with("last")).order(egui::Order::Foreground).fixed_pos(r.left_bottom() + vec2(0.0, 6.0)).show(ui.ctx(), |ui| {
-                egui::Frame::new().fill(MENU).stroke(Stroke::new(1.0, HAIR)).corner_radius(14).inner_margin(8).show(ui, |ui| {
+                egui::Frame::new().fill(MENU).stroke(Stroke::new(1.0, HAIR)).corner_radius(14.0 * crate::theme::radius()).inner_margin(8).show(ui, |ui| {
                     ui.set_width(r.width() - 16.0);
                     ui.spacing_mut().item_spacing.y = 2.0;
                     for (i, q) in last.iter().enumerate() {
@@ -1116,7 +1116,7 @@ impl App {
         let Some(page) = page else { return };
         let open = self.tube.watch.as_ref().is_some_and(|w| w.open);
         let mut toggle = false;
-        egui::Frame::new().fill(white(12)).corner_radius(12).inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
+        egui::Frame::new().fill(white(12)).corner_radius(12.0 * crate::theme::radius()).inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(dotted(&[&page.views, &page.date])).font(FontId::new(13.5, semibold())).color(TEXT));
             if page.description.trim().is_empty() {

@@ -188,11 +188,12 @@ pub fn sung(words: &[Word], at: f64) -> f32 {
     before as f32
 }
 
-/// How wide the edge between sung and not yet is.
-const EDGE: f32 = 14.0;
+/// How wide the gradient between sung and not yet is. 0 cuts straight across the letters.
+pub const EDGE: f32 = 14.0;
 
-/// `galley` at `pos` with its first `sung` letters in `lit`, the others in `dim`.
-pub fn paint(p: &Painter, pos: Pos2, galley: &Arc<Galley>, sung: f32, dim: Color32, lit: Color32) {
+/// `galley` at `pos` with its first `sung` letters in `lit`, the others in `dim`. `edge` is how wide the
+/// gradient between the two is; 0 lights the letters up to the line's edge and leaves the rest as they were.
+pub fn paint(p: &Painter, pos: Pos2, galley: &Arc<Galley>, sung: f32, dim: Color32, lit: Color32, edge: f32) {
     p.galley_with_override_text_color(pos, galley.clone(), dim);
     let mirrored = rtl::has(galley.text());
     let mut left = sung;
@@ -221,19 +222,26 @@ pub fn paint(p: &Painter, pos: Pos2, galley: &Arc<Galley>, sung: f32, dim: Color
             draw(clip(-4.0, r.width() + 4.0), lit);
             continue;
         }
-        let solid = (wide - EDGE / 2.0).max(0.0);
+        let solid = (wide - edge / 2.0).max(0.0);
         draw(clip(-4.0, solid), lit);
-        let step = (wide + EDGE / 2.0 - solid) / 7.0;
-        for i in 0..7 {
-            let from = solid + step * i as f32;
-            draw(clip(from, from + step), dim.lerp_to_gamma(lit, 1.0 - (i as f32 + 0.5) / 7.0));
+        if edge > 0.0 {
+            let step = (wide + edge / 2.0 - solid) / 7.0;
+            for i in 0..7 {
+                let from = solid + step * i as f32;
+                draw(clip(from, from + step), dim.lerp_to_gamma(lit, 1.0 - (i as f32 + 0.5) / 7.0));
+            }
         }
     }
 }
 
-/// A line of lyrics broken into rows, with its words in reading order.
-pub fn layout(p: &Painter, line: &str, font: FontId, max: f32) -> Arc<Galley> {
+/// A line of lyrics broken into rows, with its words in reading order; centered across `max` when asked.
+pub fn layout(p: &Painter, line: &str, font: FontId, max: f32, center: bool) -> Arc<Galley> {
     let line = if rtl::has(line) { rtl::arranged(p, line, &font, max, usize::MAX) } else { line.to_owned() };
+    if center && !rtl::has(&line) {
+        let mut job = eframe::egui::text::LayoutJob::simple(line, font, Color32::WHITE, max);
+        job.halign = eframe::egui::Align::Center;
+        return p.layout_job(job);
+    }
     p.layout(line, font, Color32::WHITE, max)
 }
 
