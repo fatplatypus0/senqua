@@ -62,7 +62,8 @@ pub fn apply_settings(s: &crate::library::Settings) {
 /// The names of the font files in `~/.config/sonavelt/fonts`, sorted, without reading the files themselves.
 /// Cached for a moment, since the pickers ask on every frame of the settings page.
 pub fn user_font_names() -> Vec<String> {
-    static CACHE: LazyLock<Mutex<Option<(Instant, Vec<String>)>>> = LazyLock::new(|| Mutex::new(None));
+    type FontNameCache = Mutex<Option<(Instant, Vec<String>)>>;
+    static CACHE: LazyLock<FontNameCache> = LazyLock::new(|| Mutex::new(None));
     let mut held = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((at, names)) = held.as_ref()
         && at.elapsed() < Duration::from_secs(2)
