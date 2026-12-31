@@ -4,8 +4,10 @@
 use eframe::egui::{Color32, FontFamily};
 use std::collections::HashSet;
 use std::sync::LazyLock;
+use std::sync::Mutex;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 /// The corner radius scale, set from settings and read by every rounded surface. 1.0 is the app's usual.
 static RADIUS: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
@@ -58,17 +60,28 @@ pub fn apply_settings(s: &crate::library::Settings) {
 }
 
 /// The names of the font files in `~/.config/sonavelt/fonts`, sorted, without reading the files themselves.
+/// Cached for a moment, since the pickers ask on every frame of the settings page.
 pub fn user_font_names() -> Vec<String> {
+    static CACHE: LazyLock<Mutex<Option<(Instant, Vec<String>)>>> = LazyLock::new(|| Mutex::new(None));
+    let mut held = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, names)) = held.as_ref()
+        && at.elapsed() < Duration::from_secs(2)
+    {
+        return names.clone();
+    }
     let dir = crate::library::dir().join("fonts");
-    let Ok(entries) = std::fs::read_dir(&dir) else { return vec![] };
-    let mut out: Vec<String> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| matches!(p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str(), "ttf" | "otf" | "ttc"))
-        .filter_map(|p| p.file_stem()?.to_str().map(|s| s.to_owned()))
-        .collect();
+    let mut out: Vec<String> = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| matches!(p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str(), "ttf" | "otf" | "ttc"))
+            .filter_map(|p| p.file_stem()?.to_str().map(|s| s.to_owned()))
+            .collect(),
+        Err(_) => vec![],
+    };
     out.sort();
     out.dedup();
+    *held = Some((Instant::now(), out.clone()));
     out
 }
 

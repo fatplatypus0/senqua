@@ -3592,11 +3592,14 @@ impl App {
                         let font = FontId::new(if l.synced { 32.0 } else { 26.0 } * scale, face.clone().unwrap_or_else(serif));
                         let max_w = ui.available_width();
                         let galley = words::layout(ui.painter(), line, font, max_w);
-                        let (rect, r) = ui.allocate_exact_size(vec2(max_w, galley.size().y), if l.synced { Sense::click() } else { Sense::hover() });
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, line));
+                        let (rect, _) = ui.allocate_exact_size(vec2(max_w, galley.size().y), Sense::hover());
                         // centered strictly inside the column: half a long line may never cross either edge
                         let dx = if align == LyricAlign::Center { ((max_w - galley.size().x) / 2.0).max(0.0) } else { 0.0 };
                         let at = pos2(rect.left() + dx, rect.top());
+                        let text = Rect::from_min_size(at, galley.size());
+                        // only the words take clicks and show the hand: the rest of the row must not seek
+                        let r = ui.interact(text, ui.id().with(("lyric", i)), if l.synced { Sense::click() } else { Sense::hover() });
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, line));
                         let p = ui.painter();
                         let timed = l.words.get(i).filter(|w| !w.is_empty() && l.synced);
                         let current = Some(i) == cur;
@@ -6407,6 +6410,8 @@ fn fmt_time(s: f64) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
+/// The fonts, and then the look. Rebuilding the fonts re-rasterizes the whole atlas, so this is
+/// only for the faces changing; the radius alone goes through `visuals`, which is cheap.
 fn style(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     for (name, bytes) in [
@@ -6495,7 +6500,11 @@ fn style(ctx: &egui::Context) {
     fonts.families.insert(filled(), vec!["phosphor-fill".into(), "icons".into()]);
     fonts.families.get_mut(&semibold()).unwrap().splice(1..1, ["icons".into(), "phosphor".into()]);
     ctx.set_fonts(fonts);
+    visuals(ctx);
+}
 
+/// The look without the fonts: cheap enough to run while a slider drags.
+fn visuals(ctx: &egui::Context) {
     ctx.options_mut(|o| {
         o.theme_preference = egui::ThemePreference::Dark;
         // a notch of the wheel moves about as far as in a browser
@@ -7745,13 +7754,17 @@ impl App {
                 ui.ctx().set_zoom_factor(self.lib.settings.ui_scale);
             }
             theme::apply_settings(&self.lib.settings);
-            // the fonts and visuals only read the look when they're built, so a change rebuilds them
-            let mut look_changed = self.lib.settings.radius != before.radius;
-            look_changed |= self.lib.settings.ui_font != before.ui_font;
-            look_changed |= self.lib.settings.heading_font != before.heading_font;
-            look_changed |= self.lib.settings.lyric_font != before.lyric_font;
-            if look_changed {
+            // the radius alone repaints through the cheap `visuals`; the faces re-rasterize the whole
+            // font atlas, so they rebuild only when the interface families change — a lyrics face that
+            // is already registered is just a name the page asks for by itself
+            let mut fonts_changed = self.lib.settings.ui_font != before.ui_font;
+            fonts_changed |= self.lib.settings.heading_font != before.heading_font;
+            fonts_changed |= self.lib.settings.lyric_font != before.lyric_font && !theme::is_family(&self.lib.settings.lyric_font);
+            let radius_changed = self.lib.settings.radius != before.radius;
+            if fonts_changed {
                 style(ui.ctx());
+            } else if radius_changed {
+                visuals(ui.ctx());
             }
             #[cfg(target_os = "linux")]
             if self.lib.settings.app_icon != before.app_icon {
@@ -8121,10 +8134,17 @@ fn color_pick(ui: &mut Ui, id: &str, value: &mut Option<String>, presets: &[(&st
             *value = None;
         }
         let mut text = ui.data_mut(|d| d.get_temp::<String>(hex_id).unwrap_or_default());
-        if ui.add(input(&mut text, "#e11d48", 120.0, 13.0)).changed() {
+        let edit = ui.add(input(&mut text, "#e11d48", 120.0, 13.0));
+        if edit.changed() {
             let text = text.trim().to_owned();
             ui.data_mut(|d| d.insert_temp(hex_id, text.clone()));
             *value = if text.is_empty() { None } else { theme::hex(&text).map(to_hex) };
+        } else if !edit.has_focus() {
+            // the field follows the setting again once you leave it: a swatch picked meanwhile shows here too
+            let want = value.as_ref().cloned().unwrap_or_default();
+            if text != want {
+                ui.data_mut(|d| d.insert_temp(hex_id, want));
+            }
         }
     });
 }
