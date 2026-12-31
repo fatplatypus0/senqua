@@ -5,7 +5,7 @@ use base64::prelude::{BASE64_STANDARD as BASE64, Engine as _};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-const REPO: &str = "Agapenordev/sonavelt";
+const REPO: &str = "fatplatypus0/senqua";
 /// Longest a download may go without a byte before it fails; a dead connection must not hang the install.
 const STALL: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -26,9 +26,12 @@ fn asset() -> &'static str {
         "sonavelt-x86_64-linux"
     }
 }
-/// The key releases are signed with (Ed25519, base64), made by packaging/release-key.sh. With one here, an update without
-/// its signature isn't installed: whoever could replace a file of the release doesn't have the key.
-const RELEASE_KEY: Option<&str> = Some("ss1EfSy/4co4xNihNekJ0PuJuY58SK+HvGHseq4oYzc=");
+/// The key releases of the original are signed with (Ed25519, base64). With a key here, an update without its signature
+/// isn't installed: whoever could replace a file of the release doesn't have the key. The releases of this fork aren't
+/// signed, so there is no key: any valid build for this system installs.
+fn release_key() -> Option<&'static str> {
+    None
+}
 /// How a valid build for this system starts: an executable, or on macOS the app in a zip.
 const MAGIC: &[u8] = if cfg!(windows) {
     b"MZ"
@@ -102,7 +105,7 @@ pub fn install(r: &Release, exe: &Path) -> Result<(), String> {
     if bytes.len() < 1 << 20 || !bytes.starts_with(MAGIC) {
         return Err("The download wasn't a valid Sonavelt build".into());
     }
-    if let Some(key) = RELEASE_KEY {
+    if let Some(key) = release_key() {
         let (folder, name) = r.url.rsplit_once('/').ok_or("The new release has no address")?;
         let get = |file: &str| {
             let resp = download(&format!("{folder}/{file}")).call().map_err(|e| format!("Couldn't check the update: {e}"))?;
@@ -259,7 +262,7 @@ mod tests {
 
     #[test]
     fn an_update_needs_its_own_signature() {
-        // made by packaging/sign-update.sh with a key thrown away since; git may have changed the line ends
+        // sums of a release signed by a key thrown away since; git may have changed the line ends
         let key = "hOQ5O5MJehR4aPx8gf+IsWCgs3BsjzJqHiw7adR2mC0=";
         let sums = include_str!("testdata/signed-sums").replace("\r\n", "\n");
         let sig = include_bytes!("testdata/signed-sums.sig");
@@ -274,7 +277,7 @@ mod tests {
         assert!(!ok(key, &sums, &[], "9.9.9", linux, b"linux build"));
         assert!(!ok(&BASE64.encode([7; 32]), &sums, sig, "9.9.9", linux, b"linux build"), "another key");
         // the key in this build, once there is one, is one that can be used
-        assert!(RELEASE_KEY.is_none_or(|k| BASE64.decode(k).is_ok_and(|k| k.len() == 32)));
+        assert!(release_key().is_none_or(|k| BASE64.decode(k).is_ok_and(|k| k.len() == 32)));
     }
 
     #[cfg(target_os = "macos")]

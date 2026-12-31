@@ -6,7 +6,7 @@ with more context.
 
 ## The project
 
-Sonavelt is a native app for YouTube and music on Linux, Windows and macOS (a beta, for Apple's own chips), in Rust, with two sides that never mix. The music side
+Sonavelt is a native app for YouTube and music on Linux (x86_64), in Rust, with two sides that never mix. The music side
 plays songs from YouTube (through `yt-dlp`), internet radio (radio-browser.info) and local files, with synced lyrics (LRCLIB).
 The YouTube side is for watching videos, with pages, history and a player of its own. Both sync between devices, encrypted, without an account. The UI is immediate-mode
 [egui](https://github.com/emilk/egui) 0.36 on eframe with the OpenGL (`glow`) backend. Audio is
@@ -82,12 +82,8 @@ run them when you touch `audio.rs`, `sources.rs` or `updater.rs`.
 | `src/tools.rs` | Finding ffmpeg, yt-dlp and deno (also when installed after launch), and downloading them, SHA-256 checked (yt-dlp's list by its signature too), on request; the downloaded yt-dlp is kept current once a day |
 | `src/updater.rs` | GitHub release check, download, validation and swap; release notes and this build's `CHANGELOG.md` lines for Notifications |
 | `packaging/appimage.sh` | Packs the release build into the AppImage; the Release workflow runs it |
-| `packaging/macos.sh` | Packs the release build into `Sonavelt.app`, on a Mac; the Release workflow runs it |
-| `build.rs` | Writes the Windows .exe icon from `logo.rs` and embeds it (winresource) |
-| `bucket/sonavelt.json` | The Scoop manifest (Windows installs). The Release workflow updates its version, URL and hash |
-| `winget/` | The first winget manifests, for the one-time submission to `microsoft/winget-pkgs`; later versions are submitted by the Release workflow's `winget` job |
-| `android/` | The Android app (Kotlin, Compose, Media3), GPLv3. Its own README; ports the logic above and shares the version in `Cargo.toml` |
-| `site/` | The website (one static page). `site/build.sh` adds the app's fonts; `.github/workflows/pages.yml` publishes it to GitHub Pages |
+| `packaging/icons.py` | Wrote `src/icon.rs`; kept for where those glyphs came from |
+| `build.rs` | Writes the Windows .exe icon from `logo.rs` and embeds it (winresource); dead on Linux, kept so upstream merges stay small |
 
 ## Rules that keep this codebase working
 
@@ -158,7 +154,7 @@ The look is deliberate. Keep it.
 - Icons are Lucide (`icon.rs`, written by `packaging/icons.py`: add one there), 16 to 19 px, colored with a text color; solid marks and logos are Phosphor's. No emoji
   anywhere in the interface.
 - Fonts: Bricolage Grotesque for the interface, with `semibold()` for page and section titles;
-  Instrument Serif (`serif()`) only for the Now playing title, lyrics (on Android both are SemiBold instead, for reading at phone sizes), section headings (`home::section`), tour card titles; the wordmark beside the logo is `semibold()`; DM Mono
+  Instrument Serif (`serif()`) only for the Now playing title, lyrics, section headings (`home::section`), tour card titles; the wordmark beside the logo is `semibold()`; DM Mono
   (`FontId::monospace`) for key labels and small technical figures. Times use the interface font.
 - Layout: sidebar (places, Discover, then Your library), the page with its top bar (profile, notices,
   Settings), and the queue panel, in one flat window; Now playing takes the whole window: the sidebar and queue are a darker tint
@@ -174,7 +170,7 @@ The look is deliberate. Keep it.
   Bengali, Gujarati, Gurmukhi, Tamil, Telugu, Kannada, Malayalam, Sinhala, Khmer, Lao, Myanmar, Georgian, Armenian and Ethiopic.
 - Spacing on a 4 px grid. Hover and press feedback through `animate_bool_with_time`, about 0.15 s.
 - No line of explanation under a setting or a title that says it all; longer help belongs in the wiki.
-- An empty place never says so in text ("No videos yet"): it shows a scene from `empty.rs` (`Empty.kt` on Android) that acts out what belongs
+- An empty place never says so in text ("No videos yet"): it shows a scene from `empty.rs` that acts out what belongs
   there, with a button where there is a next step. Its name is for screen readers. Words only for a reason that can't be drawn.
 - Copy is plain and short: sentence case, no exclamation marks, no trailing period on labels,
   buttons and headings. Say what happens ("Pausing in 30 min"), not how great it is.
@@ -194,16 +190,8 @@ tests, builds on Ubuntu 22.04 (glibc 2.35, so the binary runs on older distros t
 - `sonavelt-X.Y.Z-x86_64-linux.tar.gz` (binary, README, LICENSE, icon), `sonavelt-x86_64-linux` (the bare
   binary: the in-app updater downloads exactly this name), `sonavelt-x86_64.AppImage` and `SHA256SUMS`
 - the version's `CHANGELOG.md` section as the release text, which installed copies show before updating
-- `sonavelt-X.Y.Z-x86_64-windows.zip`, `sonavelt-x86_64-windows.exe` and `SHA256SUMS-windows`, from the
-  Windows job
-- `sonavelt-aarch64-macos.zip` and `SHA256SUMS-macos`, from the macOS job; a release goes out without them when GitHub has no Mac free
-- `sonavelt-android.apk` and `SHA256SUMS-android`: built by the Android job, which gets no secrets, and signed with the release
-  keystore by `sign-android`, on a computer that never ran Gradle (a dry run signs with a throwaway key)
-- `SIGNED-SUMS` and its `.sig`, once `RELEASE_KEY` in `src/updater.rs` is set: the version and the hash of each file the in-app
-  updater takes, signed by `packaging/sign-update.sh`. `packaging/release-key.sh` makes that key, once
-- the publish job also commits the new version and hash to `bucket/sonavelt.json` so `scoop update` finds it
-- a pull request to winget with the new version (the `winget` job, once the package is in
-  winget-pkgs and the `WINGET_TOKEN` secret is set; it skips itself otherwise)
+- the release goes out as soon as this one Linux job has built; `release_key()` in `src/updater.rs`
+  is `None`, so builds of this fork install unsigned
 
 Installed copies offer the update on their next launch. A push that doesn't change the version
 does nothing. To check a build without publishing, run the workflow by hand from the Actions tab
