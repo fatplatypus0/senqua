@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <strong>YouTube and your music in one free, open-source app for Windows, Linux and Android, with a beta for Mac.</strong><br>
+  <strong>YouTube and your music in one free, open-source app for Linux.</strong><br>
   Watch videos without signing in. Play songs, internet radio and your own files. Keep it all in sync.<br>
   Native and fast, built in Rust. No account, ads or telemetry.
 </p>
@@ -25,28 +25,11 @@
 
 | Latest release | Get started |
 | --- | --- |
-| [**Windows** · EXE](https://github.com/Agapenordev/sonavelt/releases/latest/download/sonavelt-x86_64-windows.exe) | On 64-bit Windows, save the file in a folder you own and run it. |
-| [**Linux** · x86_64](https://github.com/Agapenordev/sonavelt/releases/latest/download/sonavelt-x86_64-linux) | Make the file executable, then run it. Requires glibc 2.35 or newer. |
-| [**Linux** · AppImage](https://github.com/Agapenordev/sonavelt/releases/latest/download/sonavelt-x86_64.AppImage) | The same app as an AppImage, for AppImage managers. Make it executable, then run it. Requires glibc 2.35 or newer. |
-| [**macOS** · Beta](https://github.com/Agapenordev/sonavelt/releases/latest/download/sonavelt-aarch64-macos.zip) | For Macs with an M1 or newer. See [the first launch](#macos-beta) below. |
-| [**Android** · APK](https://github.com/Agapenordev/sonavelt/releases/latest/download/sonavelt-android.apk) | On Android 9 or newer, open the APK and allow installs from your browser if prompted. |
+| [**Linux** · x86_64](https://github.com/fatplatypus0/senqua/releases/latest/download/sonavelt-x86_64-linux) | Make the file executable, then run it. Requires glibc 2.35 or newer. |
+| [**Linux** · AppImage](https://github.com/fatplatypus0/senqua/releases/latest/download/sonavelt-x86_64.AppImage) | The same app as an AppImage, for AppImage managers. Make it executable, then run it. Requires glibc 2.35 or newer. |
 
-On desktop, Sonavelt offers to install **FFmpeg**, **yt-dlp** and **Deno** if they're missing.
-Android needs no extra tools. Check for updates in **Settings** on any platform.
-
-<details>
-<summary><strong>Windows with Scoop</strong></summary>
-
-[Scoop](https://scoop.sh) installs Sonavelt and its playback tools together.
-
-```powershell
-scoop bucket add sonavelt https://github.com/Agapenordev/sonavelt
-scoop install sonavelt/sonavelt
-```
-
-To update, run `scoop update sonavelt`.
-
-</details>
+Sonavelt offers to install **FFmpeg**, **yt-dlp** and **Deno** if they're missing.
+Check for updates in **Settings**.
 
 <details>
 <summary><strong>Linux terminal instructions</strong></summary>
@@ -62,17 +45,16 @@ Sonavelt adds itself to your app launcher on first run. Keep the binary where yo
 
 </details>
 
-[Release notes, archives and SHA-256 checksums](https://github.com/Agapenordev/sonavelt/releases/latest)
+[Release notes, archives and SHA-256 checksums](https://github.com/fatplatypus0/senqua/releases/latest)
 
 ## Features
 
 Sonavelt has two sides, and the button beside its name switches between them. Each has its own Home, history and
 playlists, so videos never end up in your music.
 
-It's a native app, not a web page in a window: the desktop app is one program written in Rust, under 30 MB, with no browser
-engine inside. The Android app is Kotlin.
+It's a native app, not a web page in a window: one program written in Rust, under 30 MB, with no browser engine inside.
 
-> This page shows the development build. Check the [release notes](https://github.com/Agapenordev/sonavelt/releases) for what's available in your version.
+> Check the [release notes](https://github.com/fatplatypus0/senqua/releases) for what's available in your version.
 
 ### YouTube
 
@@ -94,11 +76,10 @@ engine inside. The Android app is Kotlin.
 - **Find a song you heard on the radio.** Open **Heard on radio** to revisit tracks that stations identified while you listened.
 - **Follow the lyrics.** They light up word by word where the words were timed, and line by line elsewhere. Select a line to jump straight to it.
 - **Let it play.** When the queue ends, similar songs follow. Choose **Play similar songs** on any song to start from that one, or turn it off with **Keep playing** in Settings.
-- **Listen offline.** Right-click a song, or hold it on Android, and choose **Download for offline listening**, or use the download arrow on a playlist. Clearing the playback cache keeps your downloads.
+- **Listen offline.** Right-click a song and choose **Download for offline listening**, or use the download arrow on a playlist. Clearing the playback cache keeps your downloads.
 - **Make it yours.** The player takes its colors from the cover. Adjust the background, shape the sound with an equalizer that's tuned by ear and corrected for your headphones, or turn on a private session to keep plays out of your history.
 
-On **Android**, control playback from your lock screen, notification or headphones.
-On **desktop**, use your media keys, drag tracks to reorder the queue, save it as a playlist, or crossfade between songs.
+Control playback with your media keys, drag tracks to reorder the queue, save it as a playlist, or crossfade between songs.
 
 ### Sync
 
@@ -153,19 +134,6 @@ unlisted playlist, or a channel (such as `@name`) for all its public playlists. 
 
 </details>
 
-<a id="macos-beta"></a>
-<details>
-<summary><strong>macOS beta</strong></summary>
-
-Open the zip, move Sonavelt to **Applications** and open it. The app isn't registered with Apple, which costs
-$99 a year, so macOS blocks it the first time: open **System Settings**, **Privacy & Security**, scroll down and
-choose **Open Anyway**. The button stays there for about an hour after you tried to open the app.
-
-There's no menu bar icon and no media keys yet, and closing the window quits. Shortcuts use <kbd>Cmd</kbd> instead
-of <kbd>Ctrl</kbd>. If something doesn't work, please [open an issue](https://github.com/Agapenordev/sonavelt/issues).
-
-</details>
-
 ## Privacy and independence
 
 **Sonavelt is an independent project.** It is not affiliated with, endorsed by, sponsored by
@@ -185,26 +153,22 @@ you have permission to save.
 the ALSA development headers (`libasound2-dev` on Debian or Ubuntu, `alsa-lib-devel` on Fedora).
 
 ```sh
-git clone https://github.com/Agapenordev/sonavelt.git
-cd sonavelt
+git clone https://github.com/fatplatypus0/senqua.git
+cd senqua
 cargo build --release
 ```
 
-Run `target/release/sonavelt` on Linux or macOS, or `target\release\sonavelt.exe` on Windows.
-
-**Android** uses Kotlin, Jetpack Compose and Media3. See the [Android build guide](android/README.md)
-for SDK requirements, Gradle commands and signing.
+Run `target/release/sonavelt`.
 
 ## Contributing
 
-[Report a bug or suggest a feature](https://github.com/Agapenordev/sonavelt/issues/new/choose) ·
+[Report a bug or suggest a feature](https://github.com/fatplatypus0/senqua/issues/new/choose) ·
 [Roadmap](ROADMAP.md) · [Contributing guide](CONTRIBUTING.md) · [Codebase map](AGENTS.md#where-things-live)
 
 <details>
 <summary><strong>Credits and acknowledgments</strong></summary>
 
-- **Desktop playback** — [FFmpeg](https://ffmpeg.org/), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [Deno](https://deno.com/) and [cpal](https://github.com/RustAudio/cpal)
-- **Android playback** — Media3 and [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor)
+- **Playback** — [FFmpeg](https://ffmpeg.org/), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [Deno](https://deno.com/) and [cpal](https://github.com/RustAudio/cpal)
 - **Music data** — [Radio Browser](https://www.radio-browser.info/) for stations, [LRCLIB](https://lrclib.net/) for lyrics, [Deezer](https://www.deezer.com/) for artist and release information, [SponsorBlock](https://sponsor.ajay.app/) for segment markers, and [Return YouTube Dislike](https://returnyoutubedislike.com/) for dislike counts
 - **Type and icons** — [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), [Instrument Serif](https://github.com/Instrument/instrument-serif) and [DM Mono](https://github.com/googlefonts/dm-mono) under the SIL Open Font License, with parts of [IBM Plex](https://github.com/IBM/plex) and [Noto](https://github.com/notofonts) (also OFL) and Droid Sans Fallback (Apache 2.0) for other scripts and emoji, with [Lucide](https://lucide.dev/) icons under ISC and [Phosphor](https://phosphoricons.com/) solid icons and logos under MIT
 
@@ -212,5 +176,4 @@ for SDK requirements, Gradle commands and signing.
 
 ## License
 
-The desktop app is licensed under [MIT](LICENSE). The [Android app](android/) is licensed under
-[GPLv3](android/LICENSE) and uses NewPipeExtractor.
+Sonavelt is licensed under [MIT](LICENSE).
