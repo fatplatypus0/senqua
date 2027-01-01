@@ -12,7 +12,7 @@ priv struct Entry {
 
 /// Search YouTube for up to `n` songs. Anonymous: yt-dlp with no cookies and no
 /// config file, one flat JSON line per hit.
-pub fn find(query: str, n: u64) -> Vec<state.Track> needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
+pub fn find(query: str, n: u64) -> Vec<state.Track> needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
     parse_lines(query_lines(query, n)?)
 }
 

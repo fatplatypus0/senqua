@@ -4,7 +4,6 @@ namespace app
 /// the foreground task owns the terminal. The two talk over channels only.
 pub fn run_app(query: str) -> u8
     needs { std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks, http.Client, terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup }
-    fails { std.sys.IoError, std.json.Bad, http.ClientError }
 {
     let p = state.new()
     load_queue(mut p, query)
@@ -60,7 +59,7 @@ priv fn load_queue(mut p: state.Player, query: str) needs { std.sys.Process } {
             p.status = "no results"
         }
     } catch {
-        _ => { p.status = "search failed" }
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => { p.status = "search failed" }
     }
 }
 
@@ -76,7 +75,9 @@ priv fn watcher_loop(rx: std.sync.Channel<state.Ctl>, sink: std.sync.Sink<state.
 
 priv fn run_one(c: state.Ctl, sink: std.sync.Sink<state.Msg>, dir: str) needs { std.sys.Process, http.Client } {
     stream.stop(dir)
-    let url = try { stream.resolve(c.id)? } catch { _ => "" }
+    let url = try { stream.resolve(c.id)? } catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } | std.json.Bad { .. } | http.ClientError.Request { .. } | http.ClientError.Response { .. } | http.InvalidHeader { .. } => "",
+    }
     if url == "" {
         let _ = std.sync.Sink.send<state.Msg>(sink, .Failed(c.gen))
         return
@@ -85,7 +86,7 @@ priv fn run_one(c: state.Ctl, sink: std.sync.Sink<state.Msg>, dir: str) needs { 
         stream.play(url, c.seek_s, c.volume, dir)?
         true
     } catch {
-        _ => false,
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => false,
     }
     let _ = ok
     let _ = std.sync.Sink.send<state.Msg>(sink, .TrackEnded(c.gen))

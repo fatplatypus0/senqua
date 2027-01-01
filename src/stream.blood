@@ -119,9 +119,13 @@ priv fn ytdlp_once(argv: Vec<str>) -> str needs { std.sys.Process } fails { std.
 /// visionos, yt-dlp default. A door that refuses falls through to the next;
 /// "" means every door refused.
 pub fn resolve(video_id: str) -> str needs { http.Client, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
-    let u1 = try { innertube_url(video_id)? } catch { _ => "" }
+    let u1 = try { innertube_url(video_id)? } catch {
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } | http.InvalidHeader { .. } | std.json.Bad { .. } => "",
+    }
     if u1 != "" { return u1 }
-    let u2 = try { ytdlp_url(video_id, true)? } catch { _ => "" }
+    let u2 = try { ytdlp_url(video_id, true)? } catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } | std.json.Bad { .. } => "",
+    }
     if u2 != "" { return u2 }
     ytdlp_url(video_id, false)?
 }
@@ -149,7 +153,7 @@ pub fn play(url: str, seek_s: u64, volume: u64, dir: str) needs { std.sys.Proces
     argv.push("/bin/sh")
     argv.push("-c")
     argv.push(move script)
-    let out = std.sys.Process.run(std.sys.argv_command(argv))?
+    let _ = std.sys.Process.run(std.sys.argv_command(argv))?
 }
 
 /// TERM then KILL the pipeline's process group; safe to call at any time.
