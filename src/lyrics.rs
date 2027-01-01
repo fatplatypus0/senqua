@@ -11,6 +11,16 @@ pub struct LrcLine {
     /// Seconds from the start of the track.
     pub t: f64,
     pub text: String,
+    /// Word-level timings when the record is word-synced (enhanced LRC):
+    /// `[mm:ss.xx] word <mm:ss.xx> word …`. Empty for line-only records.
+    pub words: Vec<LrcWord>,
+}
+
+/// One word group with its start time (enhanced-LRC karaoke).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LrcWord {
+    pub t: f64,
+    pub text: String,
 }
 
 /// Lyrics for one track: synced lines when available, plain text otherwise.
@@ -60,6 +70,7 @@ pub fn parse_lrc(text: &str) -> Vec<LrcLine> {
             out.push(LrcLine {
                 t,
                 text: text_part.to_string(),
+                words: parse_words(t, text_part),
             });
         }
     }
@@ -96,6 +107,70 @@ pub fn active_line(lines: &[LrcLine], secs: f64) -> Option<usize> {
     let mut idx = None;
     for (i, l) in lines.iter().enumerate() {
         if l.t <= secs {
+            idx = Some(i);
+        } else {
+            break;
+        }
+    }
+    idx
+}
+
+/// Splits a line into timed word groups for karaoke highlighting. Enhanced
+/// LRC puts `<mm:ss.xx>` tags before the words they mark; anything before
+/// the first tag belongs to the line's own start time. Lines without tags
+/// yield one untimed group.
+pub fn parse_words(line_start: f64, text: &str) -> Vec<LrcWord> {
+    let mut out: Vec<LrcWord> = Vec::new();
+    let mut current_t = line_start;
+    let mut seg = String::new();
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            if let Some(rel) = text[i..].find('>') {
+                let tag = &text[i + 1..i + rel];
+                if let Some(t) = parse_ts(tag) {
+                    let seg_text = seg.trim();
+                    if !seg_text.is_empty() {
+                        out.push(LrcWord {
+                            t: current_t,
+                            text: seg_text.to_string(),
+                        });
+                    }
+                    seg = String::new();
+                    current_t = t;
+                    i += rel + 1;
+                    continue;
+                }
+            }
+        }
+        let ch = text[i..].chars().next().unwrap();
+        seg.push(ch);
+        i += ch.len_utf8();
+    }
+    let seg_text = seg.trim();
+    if !seg_text.is_empty() {
+        out.push(LrcWord {
+            t: current_t,
+            text: seg_text.to_string(),
+        });
+    }
+    if out.len() == 1 && out[0].t == line_start {
+        // Not word-synced: one untimed group.
+        return Vec::new();
+    }
+    out
+}
+
+/// Index of the word group currently sung within a line (the last with
+/// `t <= secs`); `None` when the line has no word timings.
+pub fn active_word(words: &[LrcWord], secs: f64) -> Option<usize> {
+    if words.is_empty() {
+        return None;
+    }
+    let mut idx = None;
+    for (i, w) in words.iter().enumerate() {
+        if w.t <= secs {
             idx = Some(i);
         } else {
             break;
@@ -144,5 +219,37 @@ mod tests {
         assert!(parse_lrc("[ar:x]").is_empty());
         let empty: Vec<LrcLine> = Vec::new();
         assert_eq!(active_line(&empty, 10.0), None);
+    }
+
+    #[test]
+    fn word_synced_lines_parse() {
+        let lines = parse_lrc("[00:10.00] hello <00:10.50> world <00:11.20> foo bar");
+        assert_eq!(lines.len(), 1);
+        let w = &lines[0].words;
+        assert_eq!(w.len(), 3);
+        assert_eq!(w[0].t, 10.0);
+        assert_eq!(w[0].text, "hello");
+        assert_eq!(w[1].t, 10.5);
+        assert_eq!(w[2].t, 11.2);
+        assert_eq!(w[2].text, "foo bar");
+        assert_eq!(active_word(w, 10.4), Some(0));
+        assert_eq!(active_word(w, 10.6), Some(1));
+        assert_eq!(active_word(w, 99.0), Some(2));
+    }
+
+    #[test]
+    fn plain_lines_have_no_word_timings() {
+        let lines = parse_lrc("[00:10.00] just a line");
+        assert!(lines[0].words.is_empty());
+        assert_eq!(active_word(&lines[0].words, 12.0), None);
+    }
+
+    #[test]
+    fn bogus_word_tags_are_literal_text() {
+        let lines = parse_lrc("[00:10.00] a <nope> b <00:11.00> c");
+        assert_eq!(lines[0].text, "a <nope> b <00:11.00> c");
+        assert_eq!(lines[0].words.len(), 2);
+        assert_eq!(lines[0].words[0].text, "a <nope> b");
+        assert_eq!(lines[0].words[1].text, "c");
     }
 }

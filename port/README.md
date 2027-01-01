@@ -102,6 +102,26 @@ agreeing with them.
 | `pkexec apt-get install -y <local .deb>` — apt ≥ 1.1 accepts local deb paths and resolves deps; pkexec shows the desktop polkit dialog | apt (Debian) changelog; polkit docs |
 | Release-asset naming pinned: `senqua_{ver}_amd64.deb`, `senqua-linux-x86_64`, `SHA256SUMS.txt` | our `.github/workflows/release.yml` |
 
+## v0.6.0 additions (the limusic UI, fonts, icons, karaoke words)
+
+Every token below is transcribed from limusic's own sources
+(`SimoHypers/limusic`, branch `main`), then converted/ported:
+
+| Fact | Source |
+|---|---|
+| Palette (dark, default preset, `--hue: 326`): `--background oklch(0.145 0.008 326)` → `#0c090c`, `--card 0.212 0.019 326` → `#1d161d`, `--sidebar 0.21 0.006 326` → `#1a171a`, `--secondary 0.274 0.006 326` → `#292629`, `--muted-foreground 0.711 0.019 326` → `#a89ea8`, `--foreground 0.985` → `#fafafa`, `--primary oklch(0.455 0.188 13.697)` → `#a50036`, `--sidebar-primary oklch(0.645 0.246 16.439)` → `#ff2056` (the pink), `--primary-foreground` → `#fff1f2`, `--border` white 10% | `native/src/theme.css` lines 5-17 (default) and the `.dark` block (lines 63-95); oklch→sRGB by Björn Ottoson's algorithm, verified by `port/ui_sim.py` |
+| Play-bar: `CARD_H 68, CARD_TOP 8, CARD_SIDE 12, COVER = CARD_H-24, PLAY 32, CHIP 28, NEAR 28`; strip `BAR_H = CARD_H+CARD_TOP+CARD_SIDE = 88`; title 14px semibold, artist 12px (`text_xs`); seek row `1.25rem` | `native/src/ui/bar.rs` lines 55-72, `native/src/ui/mod.rs` line 115, title block bar.rs:830-880 |
+| Sidebar `WIDE = 240`; nav item = 18px icon + `text_sm` (14) name in a rounded pill | `native/src/ui/sidebar.rs` lines 47, 983-1067 |
+| Cards: `CARD_W 160, PICK_W 192, PICK_TEXT 72, LIST_H 64, LIST_ART 48, WIDE_W 256`; badge text 10.5px; card title `text_lg`, sub `text_xs` white/75% | `native/src/ui/cards.rs` lines 41-74, 550-555, 649-655 |
+| Home: greeting 36px/40px line-height on the playing cover's light; chips row; Top picks = tall cards; shelves as headers | `native/src/ui/home.rs` lines 892-942, 1-2 |
+| Fonts: body = Oxanium (`--font-sans`), headings/lyrics = IBM Plex Sans (`--font-heading`); bundled as static 400/500/600/700 TTFs under OFL (license files shipped alongside) | `native/src/theme.css` lines 51-52 + `native/assets/fonts/` (Oxanium-*.ttf, IBMPlexSans-*.ttf, OFL-*.txt) |
+| Icons: Material Icons, `MaterialIcons-Regular.ttf` (Apache-2.0), addressed by codepoint from `font/MaterialIcons-Regular.codepoints` (play_arrow e037, pause e034, skip_next e044, skip_previous e045, shuffle e043, repeat e040, repeat_one e041, favorite e87d, favorite_border e87e, search e8b6, home e88a, library_music e030, queue_music e03d, volume_up e050, volume_off e04f, lyrics ec0b, music_note e405, graphic_eq e1b8, chevron_left e5cb, add e145, history e889, close e5cd, arrow_upward e5d8, arrow_downward e5db). Codepoints, not ligatures: egui's rasterizer does no GSUB | `google/material-design-icons` `font/` at `master`; LICENSE shipped at `assets/fonts/LICENSE-MaterialIcons.txt` |
+| egui 0.38.1 font API: `FontData::from_static` (font_data.rs:31), `FontTweak` (font_tweak.rs:12, Default :101), `FontDefinitions { font_data, families }` (font_definitions.rs:47-59), `FontFamily::Name(Arc<str>)` (font_id.rs:80), `Context::set_fonts` (context.rs:2524), `set_visuals_of(Theme, visuals)` (context.rs:2710); Visuals fields panel_fill/window_fill/extreme_bg_color/faint_bg_color/selection/widgets (visuals.rs:66-111), `Widgets::{noninteractive, inactive, hovered, active}` + `WidgetVisuals::{bg_fill, bg_stroke, fg_stroke}` (widget_visuals.rs:11-72), `Stroke::NONE` (epaint/src/stroke.rs:20) | `emilk/egui` tag `0.38.1` |
+| egui 0.38.1 layout APIs used this round: `Ui::allocate_rect` (ui.rs:1506), `allocate_ui(Vec2, …)` (ui.rs:1558), `set_height` (ui.rs:861), `columns(n, |uis: &mut [Ui]|)` (ui.rs:2788), `centered_and_justified` (ui.rs:2743), `Response::request_focus` (response.rs:455), `secondary_clicked` (response.rs:215), `Mesh::{colored_vertex, add_triangle(a,b,c)}` (mesh.rs:169/179), `Shape::mesh(impl Into<Arc<Mesh>>)` (shapes/shape.rs:391), `Margin::same(i8)/symmetric(i8,i8)` (epaint margin.rs:23-29), `Painter::circle_filled` (painter.rs:356), `TextureHandle::id()` (epaint texture_handle.rs:64), `TextEdit::font(impl Into<FontSelection>)` (builder.rs:264) | `emilk/egui` tag `0.38.1` |
+| Enhanced LRC (word-synced): `<mm:ss.xx>` tags inside a line mark the words after them; the text before the first tag starts at the line's time; lines without tags are not word-synced | mirrored in `src/lyrics.rs::parse_words` + `port/ui_sim.py::parse_words` |
+| Covers: `mqdefault` = 320×180 16:9, no letterbox bars (cards/thumbs); `hq720` = 1280×720 16:9 (player's big cover, 404s sometimes → mqdefault fallback) | yt-dlp `_video.py` thumbnail pattern + YouTube thumbnail CDN naming |
+| `saturating_sub`/`abs_diff` removed in favor of plain layout math in ui.rs (clippy) | CI clippy run |
+
 ## Invariants kept from earlier versions
 
 - Anonymous only: no cookies, no accounts, in-memory visitor data,

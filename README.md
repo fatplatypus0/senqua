@@ -1,14 +1,19 @@
 # senqua
 
 A super-light **anonymous YouTube Music client** for Linux — a real desktop
-GUI (egui/eframe, glow renderer) with **in-app search, queue management, a
-persisted library, cover art and synced lyrics with click-to-seek**, styled
-after [limusic](https://github.com/SimoHypers/limusic): dark charcoal
-surfaces, crimson accent, left sidebar with nav pills, a greeting home screen
-with mood chips, cover-card rows, and a full play bar with a circular play
-button. The player process stays a thin orchestrator: **yt-dlp** searches and
-resolves, **ffmpeg** decodes, **aplay** sinks, and senqua itself only renders
-pixels and signals those tools. Memory: the CI proof measures the player's
+GUI (egui/eframe, glow renderer) whose interface is translated view-for-view
+from [limusic](https://github.com/SimoHypers/limusic)'s own sources: the
+palette is limusic's `theme.css` (dark, hue 326: `#0c090c` ground, `#ff2056`
+pink), the metrics are limusic's (`bar.rs` 68px play card, `sidebar.rs` 240px
+nav, `cards.rs` 192px Top-pick cards), and the fonts are the faces limusic
+bundles (Oxanium body, IBM Plex Sans headings — both OFL) with Material Icons
+(Apache-2.0) for glyphs. You get in-app search (Ctrl-K), a home feed with mood
+chips, Top picks cover cards, queue management, a persisted library, artist
+pages with a hero, a full-screen player with **word-by-word karaoke lyrics**,
+and the floating play-bar card with a circular pink play button. The player
+process stays a thin orchestrator: **yt-dlp** searches and resolves,
+**ffmpeg** decodes, **aplay** sinks, and senqua itself only renders pixels
+and signals those tools. Memory: the CI proof measures the player's
 `--version` RSS every run — currently **≈3.7 MB (3,796 KB)**, inside the
 5–20 MB target.
 
@@ -21,12 +26,16 @@ sources (see `port/README.md` for the full provenance ledger).
 
 | Panel | What it does |
 |---|---|
-| **Sidebar** (left) | `senqua.` brand, Home / Search / Library nav pills, recently played mini-list |
-| **Home** | Time-of-day greeting, mood chips (Focus, Workout, Chill, … — tap to search), cover-card rows for recently played and your last search |
-| **Search** | In-app YouTube Music search; results as a cover-card grid |
-| **Library** | Liked tracks + recently played as art rows; persisted to `$XDG_DATA_HOME/senqua/library.json` (or `~/.local/share/senqua/`) |
-| **Lyrics** (right) | Synced lyrics from LRCLIB: the active line is highlighted and auto-centered; **click any line to seek there** (clicks count only on the text itself); plain lyrics as a fallback |
-| **Play bar** (bottom) | Cover art, title/uploader/status, transport with a circular accent play button, seek slider (preview while dragging), volume slider, like, repeat (off → one → all), shuffle |
+| **Sidebar** (left, 240px) | `senqua.` brand, Home / Search / Queue / Library nav pills with Material icons, recently played mini-list |
+| **Top bar** | The centered global search ("Search or paste a link", **Ctrl-K** focuses it) |
+| **Home** | The greeting on a gradient hero (36px, limusic's), mood chips (All, Focus, Workout, Chill, … — tap to refeed), **Top picks** tall cover cards, Recently played card row, Quick picks list rows |
+| **Search** | Results as Top-pick-style cover cards; click plays, right-click queues |
+| **Queue** | Numbered list rows (64px, 48px art) with play / ↑ / ↓ / remove; clear |
+| **Library** | Liked / History pills over art rows; persisted to `$XDG_DATA_HOME/senqua/library.json` (or `~/.local/share/senqua/`) |
+| **Artist** | Click any artist line: a hero page (gradient, 42px name, songs found, big circular play button) fed by an anonymous `{artist} songs` search |
+| **Player** (full-screen) | The big cover left; **Queue | Lyrics** tabs right; **word-by-word karaoke** when LRCLIB has enhanced-LRC timings (sung words pink, future words grey, click a word to seek); karaoke mini-title footer; Esc or ← leaves |
+| **Lyrics** (side panel) | Synced lyrics with the active line highlighted and auto-centered; click a line to seek; plain fallback |
+| **Play bar** (bottom card) | The floating 68px card: cover + title + heart + add | shuffle, prev, **32px circular pink play**, next, repeat — over the seek row with times | lyrics/queue buttons, volume |
 
 Keyboard: `Space` pause/resume · `n`/`b` next/prev · `h`/`l` seek ±10 s
 (inactive while you type in the search box).
