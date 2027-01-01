@@ -24,7 +24,6 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             std.os.ExitCleanup,
             terminal.HostSys,
             terminal.TermWakeCtlSys,
-            std.tasks.Tasks.Live,
             tls.awslc.Sys,
             tls.awslc.Live,
             http.Client.Host,
