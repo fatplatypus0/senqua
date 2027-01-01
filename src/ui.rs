@@ -263,12 +263,10 @@ impl SenquaApp {
                 if ui.button("⏭").clicked() {
                     self.skip_next();
                 }
-                let mut disp = state::fmt_time(elapsed.round() as u64);
-                if self.st.seek_drag.is_some() {
-                    disp = state::fmt_time(self.st.seek_drag.unwrap().round() as u64);
-                }
+                let shown = self.st.seek_drag.unwrap_or(elapsed).round() as u64;
                 ui.weak(format!(
-                    "{disp} / {}",
+                    "{} / {}",
+                    state::fmt_time(shown),
                     state::fmt_time(dur.round() as u64)
                 ));
             });
