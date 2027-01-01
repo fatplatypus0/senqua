@@ -79,7 +79,7 @@ priv fn pick_audio(r: PlayerResp) -> str {
             }
             let br = f.bitrate ?? 0
             if audio && br > best_br {
-                best = u
+                best = u.clone()
                 best_br = br
             }
         }
@@ -105,8 +105,8 @@ priv fn ytdlp_once(argv: Vec<str>) -> str needs { std.sys.Process } fails { std.
     let out = std.sys.Process.run(std.sys.argv_command(argv))?
     let v = std.json.decode<Video>(out.stdout.trim())?
     let u = ""
-    if v.url is .Some(x) { u = x }
-    else if v.manifest_url is .Some(x) { u = x }
+    if v.url is .Some(x) { u = x.clone() }
+    else if v.manifest_url is .Some(x) { u = x.clone() }
     u
 }
 

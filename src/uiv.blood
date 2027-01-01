@@ -223,7 +223,7 @@ priv fn send_play(p: state.Player, send: std.sync.Sink<state.Ctl>) {
     if p.queue.len() == 0 { return }
     if p.cur >= p.queue.len() { return }
     let t = p.queue[p.cur]
-    let c = state.Ctl { gen: p.gen, id: t.id, seek_s: p.pos_s, volume: p.volume }
+    let c = state.Ctl { gen: p.gen, id: t.id.clone(), seek_s: p.pos_s, volume: p.volume }
     let _ = std.sync.Sink.send<state.Ctl>(send, c)
 }
 

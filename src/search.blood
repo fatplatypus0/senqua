@@ -38,9 +38,9 @@ priv fn parse_lines(text: str) -> Vec<state.Track> {
 
 priv fn to_track(e: Entry) -> state.Track {
     state.Track {
-        id: e.id,
-        title: e.title,
-        uploader: e.uploader ?? "",
+        id: e.id.clone(),
+        title: e.title.clone(),
+        uploader: (e.uploader ?? "").clone(),
         seconds: e.duration ?? 0,
     }
 }
