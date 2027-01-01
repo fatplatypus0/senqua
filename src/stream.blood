@@ -42,10 +42,10 @@ priv fn ua() -> str {
 
 /// Door 1: our own innertube `player` POST as the anonymous VISIONOS client, after
 /// fetching a throwaway visitor id. No cookies ever; the id lives in memory only.
-pub fn innertube_url(video_id: str) -> str needs { http.Client } fails { http.ClientError, std.json.Bad } {
+pub fn innertube_url(video_id: str) -> str needs { http.Client } fails { http.ClientError, std.json.Bad, http.InvalidHeader } {
     let vid = fetch_visitor()?
     let body = "{\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"1.02\",\"deviceModel\":\"RealityDevice17,1\",\"osName\":\"visionOS\",\"osVersion\":\"1.02\"}},\"videoId\":\"$video_id\",\"contentCheckOk\":true,\"racyCheckOk\":true}"
-    let req = http.ClientRequest.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false").with_body(body).with_header("Content-Type", "application/json").with_header("User-Agent", ua()).with_header("X-YouTube-Client-Name", "101").with_header("X-YouTube-Client-Version", "1.02").with_header("X-Goog-Visitor-Id", vid)
+    let req = http.ClientRequest.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false").with_json_body(body).with_header("User-Agent", ua())?.with_header("X-YouTube-Client-Name", "101")?.with_header("X-YouTube-Client-Version", "1.02")?.with_header("X-Goog-Visitor-Id", vid)?
     let resp = http.Client.execute(req)?.filter_status_ok()?.json<PlayerResp>()?
     let st = ""
     match resp.playabilityStatus {
@@ -58,9 +58,9 @@ pub fn innertube_url(video_id: str) -> str needs { http.Client } fails { http.Cl
     pick_audio(resp)
 }
 
-priv fn fetch_visitor() -> str needs { http.Client } fails { http.ClientError, std.json.Bad } {
+priv fn fetch_visitor() -> str needs { http.Client } fails { http.ClientError, std.json.Bad, http.InvalidHeader } {
     let body = "{\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"1.02\",\"deviceModel\":\"RealityDevice17,1\",\"osName\":\"visionOS\",\"osVersion\":\"1.02\"}}}"
-    let req = http.ClientRequest.post("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false").with_body(body).with_header("Content-Type", "application/json").with_header("User-Agent", ua()).with_header("X-YouTube-Client-Name", "101").with_header("X-YouTube-Client-Version", "1.02")
+    let req = http.ClientRequest.post("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false").with_json_body(body).with_header("User-Agent", ua())?.with_header("X-YouTube-Client-Name", "101")?.with_header("X-YouTube-Client-Version", "1.02")?
     let r = http.Client.execute(req)?.filter_status_ok()?.json<VisitorResp>()?
     r.visitorId ?? ""
 }
