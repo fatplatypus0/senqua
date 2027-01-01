@@ -25,9 +25,9 @@ pub const ACCENT: Color32 = Color32::from_rgb(0xff, 0x20, 0x56);
 /// `--primary-foreground`.
 pub const ON_ACCENT: Color32 = Color32::from_rgb(0xff, 0xf1, 0xf2);
 /// `--border`: white at 10%.
-pub const BORDER: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 26);
+pub const BORDER: Color32 = Color32::from_rgba_unmultiplied_const(255, 255, 255, 26);
 /// The hover wash: the accent at a tenth over the surface (theme.rs `hover_wash`).
-pub const HOVER: Color32 = Color32::from_rgba_unmultiplied(255, 32, 86, 26);
+pub const HOVER: Color32 = Color32::from_rgba_unmultiplied_const(255, 32, 86, 26);
 
 // ------------------------------------------------------------- metrics
 // bar.rs: CARD_H 68, CARD_TOP 8, CARD_SIDE 12, COVER = CARD_H-24, PLAY 32,
