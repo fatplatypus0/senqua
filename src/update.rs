@@ -261,8 +261,17 @@ pub fn spawn(rx_cmd: Receiver<Cmd>, tx_evt: Sender<Event>) {
                 match rx_cmd.recv_timeout(Duration::from_secs(POLL_SECS)) {
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        // Silent periodic check: only successes surface.
-                        let _ = check(&a);
+                        // Periodic check: announce a newer release; stay
+                        // quiet about "up to date" flukes and offline errors.
+                        match check(&a) {
+                            Ok(Some(rel)) => {
+                                tx_evt.send(Event::Available(rel)).ok();
+                            }
+                            Ok(None) => {
+                                tx_evt.send(Event::UpToDate).ok();
+                            }
+                            Err(_) => {}
+                        }
                     }
                     Ok(Cmd::Apply(rel)) => {
                         match apply(&a, &rel, &tx_evt) {
