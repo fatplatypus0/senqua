@@ -1,77 +1,86 @@
-# Ports: Blood → Rust mapping and the verification ledger
+# Ports: provenance ledger and executable ports
 
-senqua was first implemented in Blood (PR #5, released as v0.1.0), then
-rewritten in Rust per the owner's decision — same name, same idea
-(super-light anonymous YouTube Music player), same architecture. This
-directory documents the port: what maps to what, and the exact provenance of
-every external fact. `state_sim.py` is an executable port of the state machine
-that runs without any toolchain.
+senqua's history: sonavelt (Rust, original) → Blood rewrite (v0.1.0) → this
+Rust GUI rewrite (v0.2.0 TUI → v0.3.0 GUI). Same name, same idea
+(super-light anonymous YouTube Music client), same architecture — the GUI era
+adds an in-app search, a persisted library, cover art and synced lyrics.
 
-## Executable port
+This directory documents the port: what maps to what, and the exact
+provenance of every external fact. Two executable ports run without any
+toolchain:
 
 ```
-python3 port/state_sim.py
+python3 port/state_sim.py    # player state machine (mirrors src/state.rs)
+python3 port/lyrics_sim.py   # LRC parsing, active line, title cleanup, record picking
 ```
 
-Mirrors `src/state.rs` one-to-one (time formatting, queue navigation, elapsed
-clock, generation filtering, progress bar, ffmpeg gain strings, seek clamping)
-and asserts the same invariants the Rust unit tests assert. It passed before
-the Rust code was ever compiled; `cargo test` must keep agreeing with it.
+Both passed before the Rust code was compiled; `cargo test` must keep
+agreeing with them.
 
-## Module mapping
+## Module mapping (TUI v0.2.0 → GUI v0.3.0)
 
-| Blood (v0.1.0) | Rust (v0.2.0) | Notes |
+| v0.2.0 (TUI) | v0.3.0 (GUI) | Notes |
 |---|---|---|
-| `package.blood` | `Cargo.toml` | ratatui 0.29, crossterm via ratatui re-export, serde_json, ureq 2.12 (json), libc |
-| `src/state.blood` | `src/state.rs` | `Track`/`Player`, gen counters, `elapsed_s`, `next_index`/`prev_index`, `on_msg` |
-| `src/search.blood` | `src/search.rs` | yt-dlp `ytsearchN:` flat JSON lines → `Track`s |
-| `src/stream.blood` | `src/stream.rs` | three anonymous doors + pipeline lifecycle |
-| `src/uiv.blood` | `src/ui.rs` | draw + key handling (adds arrow keys, Ctrl-C) |
-| `src/app.blood` | `src/app.rs` + `src/watcher.rs` | watcher loop extracted into its own module |
-| `src/main.blood` | `src/main.rs` | argv (`--version`/`--help`/query) |
+| `src/ui.rs` (ratatui draw+keys) | `src/ui.rs` + `src/app.rs` (egui panels) | panels: playbar (bottom), lyrics (right, 330 px), central tabs |
+| — | `src/lyrics.rs` | LRC parse + active-line lookup |
+| — | `src/net.rs` | worker thread: LRCLIB lyrics, cover art, in-app search |
+| — | `src/art.rs` | thumbnail URL + decode + texture cache |
+| — | `src/library.rs` | persisted likes/history (XDG data dir JSON) |
+| `src/state.rs` | `src/state.rs` | + queue ops: add/append/remove/move/clear |
+| `src/search.rs` | `src/search.rs` | now called from the net worker; 25 results |
+| `src/stream.rs`, `src/watcher.rs` | unchanged | three anonymous doors + pipeline lifecycle |
+| `src/util.rs` | `src/util.rs` | + RFC 3986 `query_value` percent-encoding |
 
-## Architecture deltas (deliberate improvements, idea unchanged)
+## GUI design invariants
 
-1. **Direct child spawn instead of a shell pipeline.** Blood ran
-   `sh -c 'ffmpeg … | aplay …'` through `setsid` with a pidfile. Rust spawns
-   ffmpeg and aplay as real children and pipes stdout→stdin via
-   `Stdio::from(ChildStdout)`. No shell → no URL-quoting hazards, no pidfile,
-   and signalling targets the exact pids (`libc::kill` SIGSTOP/SIGCONT/SIGTERM/
-   SIGKILL). Same UX: pause is instant, stop is clean.
-2. **Visitor bootstrap follows yt-dlp exactly.** Blood guessed a
-   `/youtubei/v1/visitor_id` endpoint. yt-dlp master never calls it: it takes
-   `responseContext.visitorData` from the first API response and re-sends it as
-   `X-Goog-Visitor-Id`. Door 1 now does precisely that (two-pass).
-3. **Client constants updated to yt-dlp master** (`osVersion 26.5.23O471`,
-   Safari 26.0 UA, `deviceMake`) instead of the older guesses.
-4. **Status message for pipeline start** (`Msg::Started`) so the UI stops
-   showing "resolving" as soon as the pipeline is actually up.
+- Same playback engine and anonymity model as v0.2.0/v0.1.0 (three doors,
+  no cookies, `--ignore-config`, regional walls not bypassed).
+- Only the watcher thread touches playback processes; only the net worker
+  thread touches network fetches; the UI thread never blocks.
+- Lyrics: synced lines painted centered via a computed `dx` (never galley
+  halign — egui centers galleys around the paint origin); clicks count only
+  inside the painted text rect (the v0.1 "text-rect-only clicks" behaviour);
+  the active line auto-scrolls once per change, centered.
+- Volume/seek sliders preview while dragging and apply on release (one
+  pipeline restart — volume is an ffmpeg filter).
+- Library saves on every change to `$XDG_DATA_HOME/senqua/library.json`
+  (or `$HOME/.local/share/senqua/`), history deduped and capped at 200.
 
 ## Provenance ledger (no hunches)
 
 | Fact | Source |
 |---|---|
-| ratatui 0.29.0: `ratatui::init/restore/DefaultTerminal`, `Frame::area`, `Paragraph::new/.style/.block`, `Line/Span::styled`, `Style::new().add_modifier` | `ratatui/ratatui` tag `v0.29.0`: `src/lib.rs` (re-exports line 336), `examples/hello_world.rs`, `examples/paragraph.rs`, `src/style.rs`, `src/text/{span,line}.rs` |
-| ratatui default features include the crossterm backend; crossterm pinned 0.28.1 | `ratatui/ratatui` tag `v0.29.0` `Cargo.toml` (`[features] default`, `crossterm = 0.28.1`) |
-| `ratatui::crossterm` re-export used instead of a separate dep | `examples/hello_world.rs` imports `ratatui::crossterm::event` |
-| crossterm 0.28.1: `Event::Key`, `KeyEvent{code,modifiers,kind,state}`, `KeyEventKind::Press`, `enable_raw_mode/disable_raw_mode` | `crossterm-rs/crossterm` tag `0.28.1`: `src/event.rs` (lines 547, 700-760), `src/terminal.rs` (122/129) |
-| ureq 2.12.1: `AgentBuilder::new().timeout_read/.timeout_write/.build()`, `agent.post(url).set(h,v).send_string(body) -> Result<Response, Error>`, `into_json::<T>() -> io::Result<T>`, `Error::{Status(u16,Response), Transport(Transport)}` | `algesten/ureq` tag `2.12.1`: `README.md`, `src/request.rs` (78/243/310), `src/response.rs` (532), `src/error.rs` (81) |
-| ureq 2.12.1 default features are `tls` (rustls + webpki-roots) + `gzip`; `json` must be enabled explicitly | `algesten/ureq` tag `2.12.1` `Cargo.toml` `[features] default` |
-| VISIONOS client constants: clientName/clientVersion 1.02/deviceMake Apple/deviceModel RealityDevice17,1/UA Safari 26.0/osName visionOS/osVersion 26.5.23O471/client name 101 | `yt-dlp/yt-dlp` master `yt_dlp/extractor/youtube/_base.py` lines 313-328 |
-| `X-Goog-Visitor-Id` header and `responseContext.visitorData` bootstrap | `yt-dlp/yt-dlp` master `_base.py` lines 970-1023 (`_extract_visitor_data`, `generate_api_headers`) |
-| `libc::kill(pid_t, c_int) -> c_int`; SIGSTOP/SIGCONT/SIGTERM/SIGKILL | `rust-lang/libc` `src/unix/mod.rs` (kill at line 1312) |
-| `std::process` child spawn + `Stdio::from(ChildStdout)` piped into aplay; `Child::wait/id/kill` | stable std API (rust-lang/rust `library/std/src/process.rs`) |
-| serde `Option` fields: missing JSON key → `None`; `null` → `None` | bedrock serde behavior; proven by `search.rs`/`stream.rs` unit tests on CI |
-| Flat-entry fields `id/title/uploader/duration`, `Video{url, manifest_url}` | carried over from the documented sonavelt/Blood design; absent fields tolerated via `Option` |
-| yt-dlp door args: `--ignore-config`, `--no-playlist`, `-j`, `--extractor-args youtube:player_client=visionos`; search `--flat-playlist -I 1:N` | carried over from the documented design (unchanged) |
+| eframe 0.38.1 `App` trait: **required method is `fn ui(&mut self, ui: &mut egui::Ui, frame: &mut Frame)`** (not `update(&ctx)`); `run_native(name, NativeOptions, creator)`; `NativeOptions { viewport, renderer, .. }`; `Renderer::Glow` | `emilk/egui` tag `0.38.1`: `crates/eframe/src/epi.rs` (App trait line 164, `fn ui` line 197, NativeOptions line 325, Renderer line 667) + `examples/hello_world/src/main.rs` |
+| egui 0.38.1 panels: **`Panel::show(self, ui: &mut Ui, ...)`** (unified Panel struct, takes the root `&mut Ui`, not `&Context`); `TopBottomPanel::bottom("id")`, `SidePanel::right("id")`, `.exact_size(f32)` (width for vertical panels, height for horizontal) | `crates/egui/src/containers/panel.rs` (Panel struct fields line 214+, `show` line 425/1370, `exact_size` line 408, constructors line 249+) |
+| `ui.input(\|i\| i.key_pressed(Key::Q))` is the official single-key pattern; `InputState::key_pressed` line 767; `Key` enum includes all letters + `Space`/`Enter`/arrows | `examples/keyboard_events/src/main.rs` line 36; `crates/egui/src/input_state/mod.rs`; `crates/egui/src/data/key.rs` (`Q` line 138, `Space` line 19) |
+| `ui.scroll_to_rect(rect, Option<Align>)` line 1649 | `crates/egui/src/ui.rs` |
+| `Painter::layout_no_wrap` line 503, `Painter::galley(pos, galley, fallback_color)` line 529 (three args) | `crates/egui/src/painter.rs` |
+| `ColorImage::from_rgba_unmultiplied([usize; 2], &[u8])` line 120 | `crates/epaint/src/image.rs` |
+| `ui.image(source: impl Into<ImageSource>)` line 2283; `Image::new`/`.max_size` lines 64/151; `ImageSource: From<T> where T: Into<SizedTexture>` line 818; **`SizedTexture: From<&TextureHandle>`** (via `from_handle`) | `crates/egui/src/widgets/image.rs`, `crates/egui/src/load.rs` (lines 481-494) |
+| `Response::{clicked, interact_pointer_pos, has_focus, lost_focus, dragged, drag_stopped, changed, is_pointer_button_down_on}` | `crates/egui/src/response.rs` (lines 188/631/405/450/471/511/523/680) |
+| `Slider::new(&mut Num, range)` line 77, `.text/.show_value` lines 119/279 | `crates/egui/src/widgets/slider.rs` |
+| `TextEdit::singleline(&mut dyn TextBuffer)` line 127, `.hint_text` 224, `.desired_width` 340 | `crates/egui/src/widgets/text_edit/builder.rs` |
+| `Button::new(impl IntoAtoms)` line 60, `.small()` 174; `ui.button/heading/strong/selectable_value/horizontal_centered/push_id/monospace/weak` | `crates/egui/src/widgets/button.rs`, `crates/egui/src/ui.rs` |
+| `Painter::rect_filled(rect, rounding, color)` accepts `impl Into<CornerRadius>`; **`CornerRadius: From<f32>`** line 41 | `crates/epaint/src/corner_radius.rs` |
+| `ctx.load_texture(name, image, TextureOptions)` line 2833; `ctx.set_visuals`; `ctx.request_repaint_after`; `TextureOptions::LINEAR` | `crates/egui/src/context.rs`, `crates/epaint/src/image.rs` |
+| eframe Linux build/run needs `libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev`; default renderer is wgpu — **glow is opt-in** (`feature "glow"` + `NativeOptions::renderer`) | `crates/eframe/README.md` at `0.38.1`; `crates/eframe/Cargo.toml` `[features] default` |
+| eframe features used: `default-features = false` + `glow, default_fonts, clipboard, links, x11, wayland` (feature names from the default list) | `crates/eframe/Cargo.toml` at `0.38.1` |
+| LRCLIB: `GET /api/get` requires `track_name` + `artist_name` (validated non-empty), optional `album_name`/`duration`; `GET /api/search` accepts `q`/`track_name`/`artist_name`/`album_name`; records serialise **camelCase** `plainLyrics`/`syncedLyrics`/`duration`; both routes mounted under `/api` | `tranxuanthang/lrclib` `main`: `server/src/routes/get_lyrics_by_metadata.rs`, `server/src/routes/search_lyrics.rs`, `server/src/router.rs` (`.nest("/api", ...)`) |
+| Cover art: `https://i.ytimg.com/vi/{video_id}/{name}.jpg` construction, `hqdefault` among the standard variants | `yt-dlp/yt-dlp` master `yt_dlp/extractor/youtube/_video.py` lines 4274-4284 |
+| `image` crate 0.25.10 (latest 0.25.x); `load_from_memory`, `to_rgba8`, `DynamicImage::write_to` (round-trip test) | `image-rs/image` tags; stable 0.25 API |
+| ureq 2.12.1: `.get(url).set(h,v).timeout(d).call()`, `Request::query` line 382, `Response::{status, into_reader, into_string, into_json}` lines 149/284/456/532 | `algesten/ureq` tag `2.12.1`: `src/request.rs`, `src/response.rs` |
+| Playback engine (three anonymous doors, VISIONOS constants, visitor bootstrap via `responseContext.visitorData`, libc signalling, direct ffmpeg→aplay spawn) | carried over from v0.2.0 — see the v0.2.0 ledger rows in git history (`yt-dlp/yt-dlp` master `_base.py` lines 313-328 + 970-1023; `rust-lang/libc` `src/unix/mod.rs` kill line 1312) |
 
-## Invariants kept from the Blood version
+## Invariants kept from earlier versions
 
 - Anonymous only: no cookies, no accounts, in-memory visitor data,
   `--ignore-config` always. Regional walls are not bypassed.
-- Door order is fixed: innertube VISIONOS → yt-dlp `visionos` → yt-dlp default.
-  Failures fall through, never abort.
-- Only the watcher thread touches processes; the UI thread talks via channels.
-- Every intentional transport change bumps `Player.gen`; stale watcher
-  notifications are ignored.
-- Memory target 5–20 MB RSS, proven in CI with `/usr/bin/time -v`.
+- Door order is fixed: innertube VISIONOS → yt-dlp `visionos` → yt-dlp
+  default. Failures fall through, never abort.
+- Only the watcher thread touches playback processes; the UI talks via
+  channels.
+- Generation counter: every intentional transport change bumps `Player.gen`;
+  stale watcher notifications are ignored.
+- Memory: the CI memory proof reports RSS on `--version` every run (a GUI
+  window needs a display, so CI measures the `--version` path; the target
+  stays 5–20 MB and the number is reported honestly).

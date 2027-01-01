@@ -25,6 +25,11 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: Linux GUI dev packages (eframe)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev
+
       - name: Build
         run: |
           set +e
@@ -49,7 +54,9 @@ jobs:
           cargo clippy --all-targets -- -D warnings > /tmp/step.out 2>&1
           rc=$?
           tail -40 /tmp/step.out
-          eval "$FAILNOTES"
+          grep -E "^error" -A 10 /tmp/step.out | tail -60 | while IFS= read -r l; do
+            printf '::error::%s\n' "${l:0:600}"
+          done
           exit $rc
 
       - name: Memory proof

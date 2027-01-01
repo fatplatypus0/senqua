@@ -1,13 +1,18 @@
-//! senqua: a super-light anonymous YouTube Music player.
+//! senqua: a super-light anonymous YouTube Music client with lyrics.
 //!
 //! The player process is a thin orchestrator: yt-dlp searches and resolves,
-//! ffmpeg decodes, aplay sinks, and senqua itself only renders terminal cells,
-//! spawns those tools and signals their process ids. No cookies, no accounts:
-//! streams come from anonymous innertube requests and yt-dlp client doors, in
-//! the documented order.
+//! ffmpeg decodes, aplay sinks, and senqua itself renders the GUI (egui/eframe,
+//! glow renderer), spawns those tools and signals their pids. No cookies, no
+//! accounts: streams come from anonymous innertube requests and yt-dlp client
+//! doors, in the documented order. Lyrics come from LRCLIB; cover art from the
+//! standard YouTube thumbnail CDN.
 use std::process::ExitCode;
 
 mod app;
+mod art;
+mod library;
+mod lyrics;
+mod net;
 mod search;
 mod state;
 mod stream;
@@ -25,17 +30,30 @@ fn main() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             "--help" => {
-                println!("senqua — anonymous YouTube Music player");
+                println!("senqua — anonymous YouTube Music client with lyrics");
                 println!();
                 println!("usage: senqua [search terms]");
                 println!();
-                println!("keys: q quit · space pause · n next · b prev · j/k select · enter play · h/l seek ±10s · +/- volume · r repeat · s shuffle");
+                println!("In-app search, queue, library, synced lyrics with click-to-seek.");
+                println!("Playback is anonymous: no cookies, no accounts.");
                 return ExitCode::SUCCESS;
             }
             other => query = other.to_string(),
         }
     }
-    match app::run(&query) {
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size([1180.0, 740.0])
+            .with_min_inner_size([900.0, 560.0])
+            .with_title("senqua"),
+        renderer: eframe::Renderer::Glow,
+        ..Default::default()
+    };
+    match eframe::run_native(
+        "senqua",
+        options,
+        Box::new(move |cc| Ok(Box::new(app::SenquaApp::new(cc, &query)))),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("senqua: {e}");

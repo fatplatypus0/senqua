@@ -1,15 +1,32 @@
 # senqua
 
-A super-light **anonymous YouTube Music player** for Linux, written in **Rust**
-(ratatui terminal UI). The player process is a thin orchestrator: **yt-dlp**
-searches and resolves, **ffmpeg** decodes, **aplay** sinks, and the senqua
-binary itself only renders terminal cells and signals those tools. Memory
-footprint: CI proves the player's process RSS with `/usr/bin/time -v` on every
-run — measured: **≈2.6 MB RSS (2,676 KB)**, inside the 5–20 MB target with
-headroom for the UI's cell buffers.
+A super-light **anonymous YouTube Music client** for Linux — a real desktop
+GUI (egui/eframe, glow renderer) with **in-app search, queue management, a
+persisted library, cover art and synced lyrics with click-to-seek**. The
+player process stays a thin orchestrator: **yt-dlp** searches and resolves,
+**ffmpeg** decodes, **aplay** sinks, and senqua itself only renders pixels
+and signals those tools. Memory: the CI proof measures the player's
+`--version` RSS every run — currently **≈3.7 MB (3,796 KB)**, inside the
+5–20 MB target.
 
-This is a full rewrite of the v0.1.0 (Blood) implementation: same name, same
-idea, new language, new code — not a rollback to any earlier app.
+This is the continuation of the senqua rewrite line (v0.1.0 Blood terminal
+app, v0.2.0 Rust terminal app) — same name, same idea, now a GUI client.
+Not a rollback to any earlier codebase: everything is new, verified from
+sources (see `port/README.md` for the full provenance ledger).
+
+## What's in the client
+
+| Panel | What it does |
+|---|---|
+| **Search bar** | In-app YouTube Music search (top of the central panel, Enter or button) |
+| **Results** | Play now / add to queue for each hit |
+| **Queue** | Reorder (↑/↓), remove, clear; the playing track is marked |
+| **Library** | Liked tracks + recently played, persisted to `$XDG_DATA_HOME/senqua/library.json` (or `~/.local/share/senqua/`) |
+| **Lyrics** (right) | Synced lyrics from LRCLIB: the active line is highlighted and auto-centered; **click any line to seek there** (clicks count only on the text itself); plain lyrics as a fallback |
+| **Play bar** (bottom) | Cover art, title/uploader/status, prev/pause/next, seek slider (preview while dragging), volume slider, like, repeat (off → one → all), shuffle |
+
+Keyboard: `Space` pause/resume · `n`/`b` next/prev · `h`/`l` seek ±10 s
+(inactive while you type in the search box).
 
 ## Anonymity model
 
@@ -33,33 +50,21 @@ is skipped with a status line. `--ignore-config` is always passed so your local
 yt-dlp config can never add cookies. Regional walls are **not** bypassed —
 if YouTube refuses a region, senqua shows it and moves on.
 
-## Layout
+Lyrics come from **LRCLIB** (free, no auth): `/api/get` with the best-guess
+artist/track (split on `" - "`, YouTube packaging like `(Official Video)`
+stripped), falling back to `/api/search` with a duration-closest match.
+Cover art comes from the standard YouTube thumbnail CDN
+(`i.ytimg.com/vi/<id>/hqdefault.jpg`, pattern verified from yt-dlp master).
 
-```
-Cargo.toml         manifest (ratatui, serde, ureq, libc)
-src/main.rs        entry: argv (--version/--help/query)
-src/state.rs       Track / Player, pure queue + time logic (tested, ported in port/state_sim.py)
-src/search.rs      yt-dlp flat search -> tracks (tested)
-src/stream.rs      the three anonymous doors + pipeline lifecycle (tested)
-src/ui.rs          TUI drawing and key handling (tested)
-src/watcher.rs     the only thread that spawns/signals processes (Cmd/Msg channel interface)
-src/app.rs         channel wiring + the ratatui event loop
-port/              Blood->Rust port mapping, provenance ledger, executable state-machine port
-```
+## Threading
 
-## Keys
+- **UI thread** — egui; owns the `Player`; never blocks.
+- **Watcher thread** — the only one that spawns/signals playback processes
+  (`ffmpeg | aplay` piped directly, SIGSTOP/SIGCONT pause, TERM/KILL stop).
+- **Net worker thread** — search subprocess, LRCLIB lyrics, cover art.
 
-| Key | Action |
-|---|---|
-| `q`, Ctrl-C | quit |
-| `space` | pause / resume (SIGSTOP/SIGCONT — instant, no rebuffer) |
-| `n` / `b` | next / previous |
-| `j`/`k`, up/down | move selection |
-| `enter` | play selection |
-| `h`/`l`, left/right | seek −10 s / +10 s |
-| `+` / `-` | volume ±5% |
-| `r` | repeat: off → one → all |
-| `s` | shuffle on/off |
+All communication crosses channels; generation counters filter stale
+notifications from either worker.
 
 ## Download a ready-built binary
 
@@ -71,32 +76,36 @@ the `version` in `Cargo.toml` changes and reaches `main` (each version is
 published once; existing tags are skipped):
 
 ```sh
-gh release download v0.2.0 -R fatplatypus0/senqua -p senqua-linux-x86_64
+gh release download v0.3.0 -R fatplatypus0/senqua -p senqua-linux-x86_64
 chmod +x senqua-linux-x86_64
-./senqua-linux-x86_64 --version
+./senqua-linux-x86_64          # opens the GUI (a desktop session is needed)
+./senqua-linux-x86_64 "adas sunset driver"   # pre-fills the first search
 ```
 
 The binary still needs the playback tools on your PATH: `yt-dlp` (with `deno`
-available), `ffmpeg`, and `aplay` (alsa-utils).
+available), `ffmpeg`, and `aplay` (alsa-utils). For a desktop without working
+GPU/GL drivers, egui's glow renderer falls back to software GL via mesa.
 
 ## Build from source
 
-You need a Rust toolchain (1.74+). To play, `yt-dlp` (with `deno` available —
-yt-dlp runs YouTube's player JS for nsig), `ffmpeg`, and `aplay` on your PATH.
+You need a Rust toolchain (1.74+) and the usual Linux GUI dev packages
+(`libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev
+libssl-dev` per eframe's docs). To play, `yt-dlp` (with `deno` available),
+`ffmpeg`, and `aplay` on your PATH.
 
 ```sh
 cargo build --release
 cargo test
 # then:
-./target/release/senqua "adas sunset driver"
+./target/release/senqua
 ```
 
 ## Notes and limits
 
-- Search uses yt-dlp's `ytsearchN:` form; the query comes from the command
-  line (in-app search input is a natural next step).
 - Volume is an ffmpeg filter, so it applies on the next (re)start; senqua
-  restarts the pipeline at the current position (one short buffer gap).
+  restarts the pipeline at the current position (one short buffer gap), and
+  the sliders preview while dragging so you pick the value before it applies.
 - Shuffle is a deterministic forward walk, not a seeded RNG pick.
-- Resolve happens in the watcher thread, so the UI stays responsive; the
-  status line shows `resolving` while doors are tried.
+- The memory proof measures the `--version` path (a GUI window needs a
+  display, which CI lacks); the engine stays allocation-light — heavy work
+  belongs to the external tools.
