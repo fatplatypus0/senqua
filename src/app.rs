@@ -187,6 +187,7 @@ impl eframe::App for SenquaApp {
         let ctx = ui.ctx().clone();
         self.poll(&ctx);
         self.shortcuts(ui);
+        self.sidebar(ui);
         self.playbar(ui);
         self.lyrics_panel(ui);
         self.central_panel(ui);

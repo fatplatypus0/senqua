@@ -20,6 +20,7 @@ use crate::watcher;
 pub enum Tab {
     Home,
     Search,
+    Queue,
     Library,
 }
 
@@ -193,6 +194,9 @@ impl SenquaApp {
                 if theme::pill(ui, self.st.tab == Tab::Search, "Search").clicked() {
                     self.st.tab = Tab::Search;
                 }
+                if theme::pill(ui, self.st.tab == Tab::Queue, "Queue").clicked() {
+                    self.st.tab = Tab::Queue;
+                }
                 if theme::pill(ui, self.st.tab == Tab::Library, "Library").clicked() {
                     self.st.tab = Tab::Library;
                 }
@@ -343,6 +347,7 @@ impl SenquaApp {
         egui::CentralPanel::default().show(ui, |ui| match self.st.tab {
             Tab::Home => self.home_view(ui),
             Tab::Search => self.search_view(ui),
+            Tab::Queue => self.queue_view(ui),
             Tab::Library => self.library_view(ui),
         });
     }
@@ -414,6 +419,64 @@ impl SenquaApp {
                         ui.end_row();
                     }
                 });
+        });
+    }
+
+    fn queue_view(&mut self, ui: &mut egui::Ui) {
+        let queue = self.p.queue.clone();
+        let (cur, playing) = (self.p.cur, self.p.playing);
+        if queue.is_empty() {
+            ui.weak("Queue is empty — add tracks from Results, your Library, or the Home cards.");
+            return;
+        }
+        ui.horizontal(|ui| {
+            if ui.add(egui::Button::new("Clear queue").small()).clicked() {
+                self.clear_queue();
+            }
+            ui.weak(format!("{} tracks", queue.len()));
+        });
+        ui.separator();
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for (i, t) in queue.iter().enumerate() {
+                ui.push_id(("q", i, ""), |ui| {
+                    ui.horizontal(|ui| {
+                        let mark = if i == cur && playing {
+                            "▶ "
+                        } else if i == cur {
+                            "· "
+                        } else {
+                            "  "
+                        };
+                        self.thumb(ui, &t.id, 44.0);
+                        ui.vertical(|ui| {
+                            ui.strong(RichText::new(format!(
+                                "{mark}{}",
+                                t.title
+                            )).size(14.5));
+                            ui.weak(format!(
+                                "{} · {}",
+                                t.uploader,
+                                state::fmt_time(t.seconds)
+                            ));
+                        });
+                        if i == cur {
+                            ui.weak("now");
+                        } else if ui.add(Button::new("Play").small()).clicked() {
+                            self.play_track(t);
+                        }
+                        if ui.add(Button::new("↑").small()).clicked() {
+                            state::move_up(&mut self.p, i);
+                        }
+                        if ui.add(Button::new("↓").small()).clicked() {
+                            state::move_down(&mut self.p, i);
+                        }
+                        if ui.add(Button::new("✕").small()).clicked() {
+                            state::remove_at(&mut self.p, i, &self.tx_cmd);
+                        }
+                    });
+                    ui.separator();
+                });
+            }
         });
     }
 
