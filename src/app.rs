@@ -114,6 +114,41 @@ impl SenquaApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 
+    /// Fills the home feed (chips / Top picks) without leaving the view.
+    pub fn feed_search(&mut self, q: &str) {
+        if q.trim().is_empty() {
+            return;
+        }
+        self.st.last_query = q.to_string();
+        self.st.searching = true;
+        let _ = self.tx_net.send(net::Job::Search { query: q.to_string() });
+    }
+
+    /// The artist view: a `{artist} songs` search feeds the hero page.
+    pub fn open_artist(&mut self, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        let q = format!("{name} songs");
+        self.st.artist = Some(name.to_string());
+        self.st.artist_query = q.clone();
+        self.st.artist_results.clear();
+        self.st.artist_loading = true;
+        self.st.tab = crate::ui::Tab::Artist;
+        let _ = self.tx_net.send(net::Job::Search { query: q });
+    }
+
+    /// The big cover for the player view, fetched once per track.
+    pub fn request_big_cover(&mut self, id: &str) {
+        if !self.big.matches(id) {
+            let _ = self.tx_net.send(net::Job::Cover {
+                id: id.to_string(),
+                big: true,
+            });
+        }
+    }
+
     /// Drains watcher notifications and net-worker updates. Never blocks.
     fn poll(&mut self, ctx: &egui::Context) {
         while let Ok(e) = self.rx_upd_evt.try_recv() {

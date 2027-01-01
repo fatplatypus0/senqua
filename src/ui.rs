@@ -118,31 +118,6 @@ impl SenquaApp {
         let _ = self.tx_net.send(net::Job::Search { query: q });
     }
 
-    /// Fills the home feed (chips / Top picks) without leaving the view.
-    pub fn feed_search(&mut self, q: &str) {
-        if q.trim().is_empty() {
-            return;
-        }
-        self.st.last_query = q.to_string();
-        self.st.searching = true;
-        let _ = self.tx_net.send(net::Job::Search { query: q.to_string() });
-    }
-
-    /// The artist view: a `{artist} songs` search feeds the hero page.
-    pub fn open_artist(&mut self, name: &str) {
-        let name = name.trim();
-        if name.is_empty() {
-            return;
-        }
-        let q = format!("{name} songs");
-        self.st.artist = Some(name.to_string());
-        self.st.artist_query = q.clone();
-        self.st.artist_results.clear();
-        self.st.artist_loading = true;
-        self.st.tab = Tab::Artist;
-        let _ = self.tx_net.send(net::Job::Search { query: q });
-    }
-
     /// Plays a track: jumps to it if it is already queued, else appends it.
     pub fn play_track(&mut self, t: &Track) {
         let idx = self
@@ -239,35 +214,6 @@ impl SenquaApp {
 
     pub fn clear_queue(&mut self) {
         state::clear_queue(&mut self.p, &self.tx_cmd);
-    }
-
-    /// One-click self-update: the checker thread downloads, verifies and
-    /// installs; events land in `poll`.
-    pub fn start_update(&mut self, rel: crate::update::Release) {
-        if self.upd.busy {
-            return;
-        }
-        self.upd.busy = true;
-        self.upd.status = Some("starting…".to_string());
-        let _ = self.tx_check.send(crate::update::Cmd::Apply(rel));
-    }
-
-    /// Relaunches senqua and closes this instance (after an update install).
-    fn relaunch(&self, ctx: &egui::Context) {
-        if let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe).spawn();
-        }
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-    }
-
-    /// The big cover for the player view, fetched once per track.
-    pub fn request_big_cover(&mut self, id: &str) {
-        if !self.big.matches(id) {
-            let _ = self.tx_net.send(net::Job::Cover {
-                id: id.to_string(),
-                big: true,
-            });
-        }
     }
 
     // ------------------------------------------------------------ sidebar
