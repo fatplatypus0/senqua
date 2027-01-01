@@ -37,6 +37,7 @@ pub fn run_app(query: str) -> u8
         std.sync.Channel.close(ctl_ch)
         std.sync.Sink.release(move ctl_sink)
         std.tasks.Task.join_ok(move watcher)
+        std.sync.Sink.release(move ui_sink)
         status = code
     }
     let out = 0
