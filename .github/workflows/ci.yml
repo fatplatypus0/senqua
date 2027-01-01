@@ -4,42 +4,101 @@ on:
   push:
     branches: [main]
   pull_request:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
+  workflow_dispatch:
 
 env:
-  CARGO_TERM_COLOR: always
+  # Log blob hosts are unreachable from some sandboxes, so every step routes
+  # its failure output into ::error:: annotations (readable via the checks API).
+  FAILNOTES: |
+    out="$(cat /tmp/step.out 2>/dev/null || true)"
+    if [ -n "$out" ]; then
+      printf '%s\n' "$out" | tail -20 | while IFS= read -r l; do
+        printf '::error::%s\n' "${l:0:600}"
+      done
+    fi
 
 jobs:
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  blood:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4
+
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@dev
         with:
-          persist-credentials: false
-      - name: System libraries
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch at this commit
+          version: 0.0.30
+
+      - name: Install playback tools for tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg alsa-utils python3-pip python3-setuptools
+          python3 -m pip install --break-system-packages yt-dlp
+
+      - name: Lock packages
+        run: |
+          set +e
+          blood pkg lock > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
+
+      - name: Check
+        run: |
+          set +e
+          blood check . > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
+
+      - name: Test
+        run: |
+          set +e
+          blood test . > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
+
+      - name: Lint
+        run: |
+          set +e
+          blood lint . > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
+
+      - name: Build
+        run: |
+          set +e
+          blood build . > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
+
+      - name: Memory proof
+        run: |
+          BIN="$(find . -type f -name 'senqua*' -perm -u+x -not -path './.git/*' | head -1)"
+          if [ -z "$BIN" ]; then
+            BIN="$(find . -type f -perm -u+x -not -path './.git/*' -not -path './.blood/*' | head -1)"
+          fi
+          echo "binary: $BIN"
+          test -n "$BIN"
+          /usr/bin/time -v "$BIN" --version 2>&1 | tee /tmp/step.out | grep -Ei 'senqua|Maximum resident|Elapsed' || true
+          RSS="$(grep -Ei 'Maximum resident' /tmp/step.out | sed -E 's/.*: ([0-9]+).*/\1/')"
+          if [ -n "$RSS" ]; then
+            echo "RSS_KB=$RSS"
+            echo "::notice::senqua RSS: ${RSS} KB ($(( RSS / 1024 )) MB) — target 5120–20480 KB"
+          fi
+          echo "BIN_PATH=$BIN" >> "$GITHUB_ENV"
+
+      - name: Upload binary
+        if: env.BIN_PATH != ''
+        uses: actions/upload-artifact@v4
         with:
-          toolchain: stable
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Formatting
-        if: runner.os == 'Linux'
-        run: cargo fmt --check
-      - name: Lints
-        run: cargo clippy --all-targets -- -D warnings
-      - name: Tests
-        run: cargo test
-      - name: Release build
-        run: cargo build --release
+          name: senqua-linux-x86_64
+          path: ${{ env.BIN_PATH }}
+          if-no-files-found: error

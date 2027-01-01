@@ -1,112 +1,63 @@
-# Bump `version` in Cargo.toml and push to main: this builds Sonavelt for Linux x86_64 and
-# publishes the GitHub release vX.Y.Z on this fork, which installed copies then offer as an
-# in-app update. Run it by hand with "dry run" on to build and package without publishing;
-# a dry run uses no secrets (the builds of this fork aren't signed) and uploads the files
-# as an artifact to grab by hand.
-
 name: Release
 
 on:
   push:
     branches: [main]
-    paths: [Cargo.toml]
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: Build and package only, don't publish
-        type: boolean
-        default: true
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
-env:
-  CARGO_TERM_COLOR: always
+permissions:
+  contents: write
 
 jobs:
-  release:
-    # the oldest supported runner: binaries built against its glibc (2.35) run on newer systems too
-    runs-on: ubuntu-22.04
-    permissions:
-      contents: write
+  publish:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
+      - uses: actions/checkout@v4
 
       - name: Read version
-        id: version
         run: |
-          if [ "$DRY_RUN" != "true" ] && [ "$REF" != "refs/heads/main" ]; then
-            echo "Publishing runs from main only: dispatch from main, or tick dry run"; exit 1
-          fi
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "v$version is already released, nothing to do"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DRY_RUN: ${{ inputs.dry_run }}
-          REF: ${{ github.ref }}
+          V="$(grep -oE 'version: "[^"]+"' package.blood | head -1 | cut -d'"' -f2)"
+          echo "version: $V"
+          test -n "$V"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
 
-      - name: System libraries
-        if: steps.version.outputs.exists == 'false' || inputs.dry_run
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - name: Check for an existing release
+        run: |
+          SKIP="false"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
+            SKIP="true"
+          fi
+          echo "SKIP=$SKIP" >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch at this commit
-        if: steps.version.outputs.exists == 'false' || inputs.dry_run
+      - name: Set up Blood
+        if: env.SKIP != 'true'
+        uses: anomalyco/blood/.github/actions/setup-blood@dev
         with:
-          toolchain: stable
+          version: 0.0.30
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: steps.version.outputs.exists == 'false' || inputs.dry_run
-
-      - name: Test and build
-        if: steps.version.outputs.exists == 'false' || inputs.dry_run
+      - name: Test
+        if: env.SKIP != 'true'
         run: |
-          cargo test
-          cargo build --release
+          blood pkg lock
+          blood check .
+          blood test .
 
-      - name: Package
-        if: steps.version.outputs.exists == 'false' || inputs.dry_run
+      - name: Build
+        if: env.SKIP != 'true'
         run: |
-          v=${{ steps.version.outputs.version }}
-          dir=sonavelt-$v-x86_64-linux
-          mkdir -p dist/$dir
-          cp target/release/sonavelt README.md LICENSE dist/$dir/
-          cp docs/logo.png dist/$dir/sonavelt.png
-          tar -C dist -czf dist/$dir.tar.gz $dir
-          # the in-app updater downloads exactly this file name
-          cp target/release/sonavelt dist/sonavelt-x86_64-linux
-          # and this one, when it runs as an AppImage
-          packaging/appimage.sh
-          cd dist && sha256sum $dir.tar.gz sonavelt-x86_64-linux sonavelt-x86_64.AppImage > SHA256SUMS && cat SHA256SUMS
+          blood build .
+          BIN="$(find . -type f -name 'senqua*' -perm -u+x -not -path './.git/*' | head -1)"
+          echo "binary: $BIN"
+          test -n "$BIN"
+          cp "$BIN" senqua-linux-x86_64
+          chmod +x senqua-linux-x86_64
+          sha256sum senqua-linux-x86_64 > SHA256SUMS.txt
 
       - name: Publish release
-        if: ${{ !inputs.dry_run && github.ref == 'refs/heads/main' && steps.version.outputs.exists == 'false' }}
-        run: |
-          v=${{ steps.version.outputs.version }}
-          # the release text is this version's section of CHANGELOG.md: installed copies show it under Notifications
-          awk -v v="$v" '/^## /{p=($2==v); next} p' CHANGELOG.md > notes.md
-          if grep -q '[^[:space:]]' notes.md; then notes=(--notes-file notes.md); else notes=(--generate-notes); fi
-          gh release create "v$v" --target "$GITHUB_SHA" --title "Sonavelt $v" "${notes[@]}" \
-            dist/sonavelt-$v-x86_64-linux.tar.gz dist/sonavelt-x86_64-linux \
-            dist/sonavelt-x86_64.AppImage dist/SHA256SUMS
+        if: env.SKIP != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-
-      - name: Keep build as artifact
-        if: inputs.dry_run
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: linux-dist
-          path: |
-            dist/*.tar.gz
-            dist/sonavelt-x86_64-linux
-            dist/sonavelt-x86_64.AppImage
-            dist/SHA256SUMS
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v$VERSION" senqua-linux-x86_64 SHA256SUMS.txt \
+            --title "senqua v$VERSION" \
+            --notes "Anonymous YouTube Music terminal player (Blood). Requirements on your PATH: yt-dlp (with deno available), ffmpeg, aplay. See the README for keys and the anonymity model."
