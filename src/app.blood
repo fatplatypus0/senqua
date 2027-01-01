@@ -4,7 +4,7 @@ namespace app
 /// the foreground task owns the terminal. The two talk over channels only.
 pub fn run_app(query: str) -> u8
     needs { std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks, http.Client, terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup }
-    fails { std.sys.IoError, std.Malformed, http.ClientError }
+    fails { std.sys.IoError, std.json.Bad, http.ClientError }
 {
     let p = state.new()
     load_queue(mut p, query)
@@ -73,11 +73,17 @@ priv fn watcher_loop(rx: std.sync.Channel<state.Ctl>, sink: std.sync.Sink<state.
 priv fn run_one(c: state.Ctl, sink: std.sync.Sink<state.Msg>) needs { std.sys.Env, std.sys.Process, http.Client } {
     let dir = stream.run_dir()
     stream.stop(dir)
-    let url = try { stream.resolve(c.id) } catch { _ => "" }
+    let url = try { stream.resolve(c.id)? } catch { _ => "" }
     if url == "" {
         let _ = std.sync.Sink.send<state.Msg>(sink, .Failed(c.gen))
         return
     }
-    try { stream.play(url, c.seek_s, c.volume, dir) } catch { _ => () }
+    let ok = try {
+        stream.play(url, c.seek_s, c.volume, dir)?
+        true
+    } catch {
+        _ => false,
+    }
+    let _ = ok
     let _ = std.sync.Sink.send<state.Msg>(sink, .TrackEnded(c.gen))
 }
