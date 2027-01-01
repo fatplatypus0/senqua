@@ -714,7 +714,7 @@ impl SenquaApp {
                 let queue: Vec<Track> = self.p.queue.iter().skip(start).take(5).cloned().collect();
                 for (i, t) in queue.iter().enumerate() {
                     let acts = self.list_row(ui, ("quick", i, ""), i + 1, t, false, false);
-                    if acts.play.clicked() {
+                    if acts.play {
                         self.play_track(t);
                     }
                 }
@@ -777,16 +777,16 @@ impl SenquaApp {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for (i, t) in queue.iter().enumerate() {
                 let acts = self.list_row(ui, ("q", i, ""), i + 1, t, true, i == cur);
-                if acts.play.clicked() {
+                if acts.play {
                     self.play_track(t);
                 }
-                if acts.up.clicked() {
+                if acts.up {
                     state::move_up(&mut self.p, i);
                 }
-                if acts.down.clicked() {
+                if acts.down {
                     state::move_down(&mut self.p, i);
                 }
-                if acts.remove.clicked() {
+                if acts.remove {
                     state::remove_at(&mut self.p, i, &self.tx_cmd);
                 }
             }
@@ -817,7 +817,7 @@ impl SenquaApp {
                     }
                     for (i, t) in likes.iter().enumerate() {
                         let acts = self.list_row(ui, ("like", i, ""), i + 1, t, false, false);
-                        if acts.play.clicked() {
+                        if acts.play {
                             self.play_track(t);
                         }
                     }
@@ -829,7 +829,7 @@ impl SenquaApp {
                     }
                     for (i, t) in history.iter().enumerate() {
                         let acts = self.list_row(ui, ("hist", i, ""), i + 1, t, false, false);
-                        if acts.play.clicked() {
+                        if acts.play {
                             self.play_track(t);
                         }
                     }
@@ -898,7 +898,7 @@ impl SenquaApp {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for (i, t) in songs.iter().enumerate() {
                 let acts = self.list_row(ui, ("artist", i, ""), i + 1, t, false, false);
-                if acts.play.clicked() {
+                if acts.play {
                     self.play_track(t);
                 }
             }
@@ -1192,7 +1192,7 @@ impl SenquaApp {
             ] {
                 let gal = ui
                     .painter()
-                    .layout_no_wrap(s, FontId::new(sz, fam), col);
+                    .layout_no_wrap(s, FontId::new(sz, fam.clone()), col);
                 ui.painter().galley(egui::Pos2::new(text.left() + 8.0, y), gal, col);
                 y += gal.size().y + 2.0;
             }
