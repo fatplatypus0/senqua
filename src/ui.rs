@@ -1,7 +1,7 @@
-//! GUI: the senqua desktop client — a limusic-inspired layout: left sidebar
-//! with nav pills and recently played, home screen with greeting + mood chips
-//! + cover-card rows, search results as a cover-card grid, library rows,
-//! synced-lyrics side panel, and a full play bar with a circular accent play
+//! GUI: the senqua desktop client, styled after limusic: a left sidebar with
+//! nav pills and recently played; a home screen with greeting, mood chips and
+//! cover-card rows; search results as a cover-card grid; library rows; a
+//! synced-lyrics side panel; and a full play bar with a circular accent play
 //! button. egui 0.38.1 APIs verified from source (port/README.md). Actions are
 //! methods on `SenquaApp`.
 use std::time::Instant;
