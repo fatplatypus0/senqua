@@ -12,6 +12,7 @@ use crate::library;
 use crate::net;
 use crate::state;
 use crate::ui::UiState;
+use crate::update;
 use crate::watcher::{self, Msg};
 
 pub struct SenquaApp {
@@ -23,6 +24,9 @@ pub struct SenquaApp {
     pub rx_msg: Receiver<watcher::Msg>,
     pub tx_net: Sender<net::Job>,
     pub rx_net: Receiver<net::Update>,
+    pub tx_check: Sender<update::Cmd>,
+    pub rx_upd_evt: Receiver<update::Event>,
+    pub upd: update::UiState,
     pub lib_path: Option<PathBuf>,
 }
 
@@ -44,6 +48,12 @@ impl SenquaApp {
         let (tx_upd, rx_upd) = std::sync::mpsc::channel::<net::Update>();
         net::spawn(rx_job, tx_upd, agent);
 
+        // Self-update checker: anonymous GitHub Releases poll (startup +
+        // every 5 min) plus one-shot apply commands from the UI.
+        let (tx_check, rx_check) = std::sync::mpsc::channel::<update::Cmd>();
+        let (tx_uev, rx_uev) = std::sync::mpsc::channel::<update::Event>();
+        update::spawn(rx_check, tx_uev);
+
         let lib_path = library::library_path();
         let lib = lib_path
             .as_deref()
@@ -59,6 +69,9 @@ impl SenquaApp {
             rx_msg,
             tx_net: tx_job,
             rx_net: rx_upd,
+            tx_check,
+            rx_upd_evt: rx_uev,
+            upd: update::UiState::default(),
             lib_path,
         };
         if !query.trim().is_empty() {
@@ -74,8 +87,43 @@ impl SenquaApp {
         }
     }
 
+    /// One-click self-update: the checker thread downloads, verifies and
+    /// installs; events land in `poll`.
+    pub fn start_update(&mut self, rel: update::Release) {
+        if self.upd.busy {
+            return;
+        }
+        self.upd.busy = true;
+        self.upd.status = Some("starting…".to_string());
+        let _ = self.tx_check.send(update::Cmd::Apply(rel));
+    }
+
+    /// Relaunches senqua and closes this instance (after an update install).
+    fn relaunch(&self, ctx: &egui::Context) {
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::process::Command::new(exe).spawn();
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
     /// Drains watcher notifications and net-worker updates. Never blocks.
     fn poll(&mut self, ctx: &egui::Context) {
+        while let Ok(e) = self.rx_upd_evt.try_recv() {
+            match e {
+                update::Event::Available(r) => self.upd.available = Some(r),
+                update::Event::UpToDate => {}
+                update::Event::Progress(s) => self.upd.status = Some(s),
+                update::Event::Installed => {
+                    self.upd.busy = false;
+                    self.upd.status = Some("installed — restarting…".to_string());
+                    self.relaunch(ctx);
+                }
+                update::Event::Failed(e) => {
+                    self.upd.busy = false;
+                    self.upd.status = Some(format!("update failed: {e}"));
+                }
+            }
+        }
         while let Ok(m) = self.rx_msg.try_recv() {
             if let Msg::Started(g) = &m {
                 if *g == self.p.gen {

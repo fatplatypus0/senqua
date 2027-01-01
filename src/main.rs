@@ -18,6 +18,7 @@ mod state;
 mod stream;
 mod theme;
 mod ui;
+mod update;
 mod util;
 mod watcher;
 

@@ -224,7 +224,33 @@ impl SenquaApp {
                     }
                 }
                 ui.add_space(8.0);
-                ui.weak(concat!("senqua v", env!("CARGO_PKG_VERSION")));
+                match &self.upd.available {
+                    Some(rel) => {
+                        let label = match &self.upd.status {
+                            Some(s) if self.upd.busy => s.clone(),
+                            _ => format!("Update to v{}", rel.version),
+                        };
+                        if ui
+                            .add(
+                                Button::new(RichText::new(label).size(13.5)).fill(theme::ACCENT),
+                            )
+                            .clicked()
+                        {
+                            self.start_update(rel.clone());
+                        }
+                        if let Some(st) = &self.upd.status {
+                            if !self.upd.busy {
+                                ui.weak(RichText::new(st).size(11.0));
+                            }
+                        }
+                    }
+                    None => {
+                        ui.weak(concat!("senqua v", env!("CARGO_PKG_VERSION")));
+                        if let Some(st) = &self.upd.status {
+                            ui.weak(RichText::new(st).size(11.0));
+                        }
+                    }
+                }
             });
     }
 

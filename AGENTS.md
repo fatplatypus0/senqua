@@ -39,6 +39,7 @@ synced lyrics.
 | `src/library.rs` | persisted likes/history (XDG data dir JSON) |
 | `src/ui.rs` | egui panels + actions (methods on `SenquaApp`), `UiState` |
 | `src/theme.rs` | colors (ACCENT/CARD_BG), pills/chips, greeting, mood chips |
+| `src/update.rs` | self-updater: GitHub Releases poll, checksum-verified download, pkexec/apt or in-place install |
 | `packaging/deb.sh` | builds the Debian package (binary + desktop entry + hicolor icons) |
 | `senqua.desktop` | the app-menu entry shipped in the .deb |
 | `assets/` | the app icon (512 px master + `assets/icons/` hicolor set) |
@@ -87,6 +88,17 @@ synced lyrics.
   `status()` is a plain `u16` check for LRCLIB's 200-or-404 contract.
 - serde: `Option<T>` fields default to `None` on missing keys — structure the
   innertube/yt-dlp/LRCLIB types so unknown shapes can never panic.
+
+## Self-update invariants
+
+- `update.rs` checks `api.github.com/repos/fatplatypus0/senqua/releases/latest`
+  anonymously (UA required), startup + every 300 s + on `Cmd::Manual`.
+- Downloads always go with `SHA256SUMS.txt` and are verified with
+  `sha256sum --check --strict --ignore-missing` **before** any install step.
+- .deb installs use `pkexec apt-get install -y <file>`; raw-binary installs
+  stage to `<exe>.new` then `rename` (never write a running file — ETXTBSY).
+- A release is only offered when `is_newer(CARGO_PKG_VERSION, tag)`; equality
+  never nags. The checker thread dies with its channel (or process exit).
 
 ## Packaging & compat
 

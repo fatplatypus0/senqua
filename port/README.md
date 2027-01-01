@@ -90,6 +90,18 @@ agreeing with them.
 | .deb layout: `/usr/bin/senqua`, `/usr/share/applications/senqua.desktop`, `/usr/share/icons/hicolor/{32,64,128,256,512}x{...}/apps/senqua.png`, `/usr/share/doc/senqua/copyright`, `DEBIAN/control` (Depends ffmpeg+alsa-utils, Recommends yt-dlp, Suggests deno); `dpkg-deb --build --root-owner-group` | Debian Policy menu/desktop-entry conventions; `dpkg-deb(1)` |
 | limusic UI reference (layout inspiration only — sidebar pills, greeting + mood chips, cover-card rows, bottom play bar): seen in its banner screenshot; no code copied (limusic is GPUI; senqua is egui, GPL-3.0 vs MIT) | `SimoHypers/limusic` README + banner (`assets/docs/limusic-github-image.png`) |
 
+## v0.5.0 additions (self-updater)
+
+| Fact | Source |
+|---|---|
+| `GET /repos/{owner}/{repo}/releases/latest` (anonymous, `User-Agent` required, `Accept: application/vnd.github+json`) returns `{ tag_name, assets: [{ name, browser_download_url }] }` — verified **live** against `fatplatypus0/senqua` v0.4.0 | GitHub REST API, called in-session |
+| Anonymous API rate limit 60 req/h per IP; senqua polls 12 req/h (startup + 5 min) | GitHub REST API docs (rate limiting) |
+| `ctx.send_viewport_cmd(&self, command: ViewportCommand)` context.rs:4585; `ViewportCommand::Close` viewport.rs:1090 | `emilk/egui` tag `0.38.1` |
+| Writing a running executable fails with `ETXTBSY` — install by staging `<exe>.new` then `rename(2)` (replaces the directory entry; the running process keeps the old inode) | POSIX/Linux semantics; design note in `src/update.rs` |
+| `sha256sum --check --strict --ignore-missing SHA256SUMS.txt` verifies only the downloaded asset(s) | coreutils `sha256sum(1)` (GNU, ≥ 8.25 for `--ignore-missing`) |
+| `pkexec apt-get install -y <local .deb>` — apt ≥ 1.1 accepts local deb paths and resolves deps; pkexec shows the desktop polkit dialog | apt (Debian) changelog; polkit docs |
+| Release-asset naming pinned: `senqua_{ver}_amd64.deb`, `senqua-linux-x86_64`, `SHA256SUMS.txt` | our `.github/workflows/release.yml` |
+
 ## Invariants kept from earlier versions
 
 - Anonymous only: no cookies, no accounts, in-memory visitor data,

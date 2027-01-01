@@ -99,6 +99,21 @@ non-debian distros, and every CI run uploads both as artifacts. For a desktop
 without working GPU/GL drivers, egui's glow renderer falls back to software
 GL via mesa.
 
+## Automatic updates
+
+senqua updates itself. It checks GitHub Releases anonymously (once at
+startup, then every 5 minutes) — when a merge to `main` publishes a new
+version, an **"Update to vX.Y.Z"** button appears in the sidebar within
+minutes. One click: the new asset is downloaded, its checksum is verified
+against the release's `SHA256SUMS.txt`, and it is installed —
+
+- `.deb` install → `pkexec apt-get install -y <new .deb>` (a polkit password
+  dialog appears), then senqua relaunches itself as the new version;
+- raw binary → the running executable is replaced in place (checksum-verified
+  first) and senqua relaunches.
+
+Nothing is polled with an account, nothing auto-installs without your click.
+
 ## Build from source
 
 You need a Rust toolchain (1.74+) and the usual Linux GUI dev packages
