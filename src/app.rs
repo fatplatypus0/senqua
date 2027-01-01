@@ -1,78 +1,205 @@
-//! App wiring: one watcher thread owns every pipeline (resolve + ffmpeg | aplay),
-//! the foreground thread owns the terminal. The two talk over channels only.
-use std::sync::mpsc::{self, Receiver, Sender};
+//! App wiring: the UI thread owns the `Player` and all GUI state; one watcher
+//! thread owns playback processes (resolve + ffmpeg | aplay), one net worker
+//! thread owns search / lyrics / cover art. Everything crosses via channels.
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
 
-use ratatui::crossterm::event::{self, Event, KeyEventKind};
-use ratatui::DefaultTerminal;
+use eframe::egui;
 
-use crate::{search, state, ui, watcher};
+use crate::art;
+use crate::library;
+use crate::net;
+use crate::state;
+use crate::ui::{self, UiState};
+use crate::watcher::{self, Msg};
 
-/// Progress redraws happen on every poll timeout, like ratatui's tick pattern.
-const TICK: Duration = Duration::from_millis(200);
-const SEARCH_COUNT: u64 = 6;
-
-pub fn run(query: &str) -> std::io::Result<()> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_read(Duration::from_secs(15))
-        .timeout_write(Duration::from_secs(15))
-        .build();
-
-    let mut p = state::Player::new();
-    load_queue(&mut p, query);
-
-    let (tx_msg, rx_msg) = mpsc::channel::<watcher::Msg>();
-    let (tx_cmd, rx_cmd) = mpsc::channel::<watcher::Cmd>();
-    let handle = watcher::spawn(rx_cmd, tx_msg, agent);
-
-    let mut terminal = ratatui::init();
-    let result = run_loop(&mut terminal, &mut p, &rx_msg, &tx_cmd);
-    ratatui::restore();
-
-    let _ = tx_cmd.send(watcher::Cmd::Stop);
-    drop(tx_cmd);
-    let _ = handle.join();
-    result
+pub struct SenquaApp {
+    pub p: state::Player,
+    pub st: UiState,
+    pub lib: library::Library,
+    pub art: art::TextureCache,
+    pub tx_cmd: Sender<watcher::Cmd>,
+    pub rx_msg: Receiver<watcher::Msg>,
+    pub tx_net: Sender<net::Job>,
+    pub rx_net: Receiver<net::Update>,
+    pub watcher: std::thread::JoinHandle<()>,
+    pub net_worker: std::thread::JoinHandle<()>,
+    pub lib_path: Option<PathBuf>,
 }
 
-fn run_loop(
-    terminal: &mut DefaultTerminal,
-    p: &mut state::Player,
-    rx: &Receiver<watcher::Msg>,
-    tx_cmd: &Sender<watcher::Cmd>,
-) -> std::io::Result<()> {
-    loop {
-        while let Ok(m) = rx.try_recv() {
-            state::on_msg(p, m, tx_cmd);
+impl SenquaApp {
+    pub fn new(cc: &eframe::CreationContext<'_>, query: &str) -> Self {
+        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        let agent = ureq::AgentBuilder::new()
+            .timeout_read(Duration::from_secs(15))
+            .timeout_write(Duration::from_secs(15))
+            .build();
+
+        let (tx_cmd, rx_cmd) = std::sync::mpsc::channel::<watcher::Cmd>();
+        let (tx_msg, rx_msg) = std::sync::mpsc::channel::<watcher::Msg>();
+        let watcher = watcher::spawn(rx_cmd, tx_msg, agent.clone());
+
+        let (tx_job, rx_job) = std::sync::mpsc::channel::<net::Job>();
+        let (tx_upd, rx_upd) = std::sync::mpsc::channel::<net::Update>();
+        let net_worker = net::spawn(rx_job, tx_upd, agent);
+
+        let lib_path = library::library_path();
+        let lib = lib_path
+            .as_deref()
+            .map(library::Library::load)
+            .unwrap_or_default();
+
+        let mut app = SenquaApp {
+            p: state::Player::new(),
+            st: UiState::default(),
+            lib,
+            art: art::TextureCache::new(12),
+            tx_cmd,
+            rx_msg,
+            tx_net: tx_job,
+            rx_net: rx_upd,
+            watcher,
+            net_worker,
+            lib_path,
+        };
+        if !query.trim().is_empty() {
+            app.st.search = query.trim().to_string();
+            app.do_search();
         }
-        if event::poll(TICK)? {
-            if let Event::Key(key) = event::read()? {
-                if key.kind == KeyEventKind::Press && ui::on_key(p, &key, tx_cmd) {
-                    return Ok(());
+        app
+    }
+
+    pub fn save_library(&mut self) {
+        if let Some(path) = &self.lib_path {
+            self.lib.save(path);
+        }
+    }
+
+    /// Drains watcher notifications and net-worker updates. Never blocks.
+    fn poll(&mut self, ctx: &egui::Context) {
+        while let Ok(m) = self.rx_msg.try_recv() {
+            if let Msg::Started(g) = &m {
+                if *g == self.p.gen {
+                    // A track actually started: fetch lyrics + cover, record
+                    // history, reset in-flight drag values.
+                    self.st.seek_drag = None;
+                    self.st.vol_drag = None;
+                    if let Some(t) = self.p.queue.get(self.p.cur).cloned() {
+                        self.lib.push_history(&t);
+                        self.save_library();
+                        self.st.lyrics = None;
+                        self.st.lyrics_for = None;
+                        self.st.lyrics_loading = true;
+                        self.st.active_line = None;
+                        self.st.lyric_scrolled = None;
+                        let _ = self.tx_net.send(net::Job::Lyrics {
+                            gen: *g,
+                            id: t.id.clone(),
+                            title: t.title.clone(),
+                            uploader: t.uploader.clone(),
+                            seconds: t.seconds,
+                        });
+                        let _ = self.tx_net.send(net::Job::Cover { id: t.id.clone() });
+                    }
+                }
+            }
+            state::on_msg(&mut self.p, m, &self.tx_cmd);
+        }
+        while let Ok(u) = self.rx_net.try_recv() {
+            match u {
+                net::Update::Results { query, result } => {
+                    if query == self.st.last_query {
+                        self.st.searching = false;
+                        match result {
+                            Ok(ts) => {
+                                self.st.results = ts;
+                                if self.st.results.is_empty() {
+                                    self.p.status = "no results".to_string();
+                                }
+                            }
+                            Err(e) => {
+                                self.st.results = Vec::new();
+                                self.p.status = format!("search failed: {e}");
+                            }
+                        }
+                    }
+                }
+                net::Update::Lyrics { gen, id, lyrics } => {
+                    self.st.lyrics_loading = false;
+                    let current = self
+                        .p
+                        .queue
+                        .get(self.p.cur)
+                        .map(|t| t.id.clone())
+                        .unwrap_or_default();
+                    if gen == self.p.gen && id == current {
+                        self.st.lyrics = lyrics;
+                        self.st.lyrics_for = Some(id);
+                        self.st.active_line = None;
+                        self.st.lyric_scrolled = None;
+                    }
+                }
+                net::Update::Cover { id, image } => {
+                    if let Some(img) = image {
+                        self.art.put(ctx, &id, img);
+                    }
                 }
             }
         }
-        terminal.draw(|f| ui::draw(f, p))?;
+    }
+
+    /// Global keyboard shortcuts (inactive while the search box is focused).
+    fn shortcuts(&mut self, ui: &egui::Ui) {
+        if self.st.search_focused {
+            return;
+        }
+        let (space, n, b, h, l) = ui.input(|i| {
+            (
+                i.key_pressed(egui::Key::Space),
+                i.key_pressed(egui::Key::N),
+                i.key_pressed(egui::Key::B),
+                i.key_pressed(egui::Key::H),
+                i.key_pressed(egui::Key::L),
+            )
+        });
+        if space {
+            self.toggle_pause();
+        }
+        if n {
+            self.skip_next();
+        }
+        if b {
+            self.skip_prev();
+        }
+        if h {
+            self.seek_delta(-10);
+        }
+        if l {
+            self.seek_delta(10);
+        }
     }
 }
 
-fn load_queue(p: &mut state::Player, query: &str) {
-    let q = query.trim();
-    if q.is_empty() {
-        p.status = "no search — run: senqua <search terms>".to_string();
-        return;
+impl eframe::App for SenquaApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // The progress bar ticks without any input.
+        ui.ctx()
+            .request_repaint_after(Duration::from_millis(200));
+        let ctx = ui.ctx().clone();
+        self.poll(&ctx);
+        self.shortcuts(ui);
+        self.playbar(ui);
+        self.lyrics_panel(ui);
+        self.central_panel(ui);
     }
-    p.status = "searching".to_string();
-    match search::find(q, SEARCH_COUNT) {
-        Ok(ts) if !ts.is_empty() => {
-            p.queue = ts;
-            p.status = format!("loaded {} tracks — enter plays", p.queue.len());
-        }
-        Ok(_) => {
-            p.status = "no results".to_string();
-        }
-        Err(e) => {
-            p.status = format!("search failed: {e}");
-        }
+}
+
+impl Drop for SenquaApp {
+    fn drop(&mut self) {
+        // Ask the watcher to kill any running pipeline, and give it a beat to
+        // do so before the channel closes and the thread exits anyway.
+        let _ = self.tx_cmd.send(watcher::Cmd::Stop);
+        std::thread::sleep(Duration::from_millis(250));
     }
 }

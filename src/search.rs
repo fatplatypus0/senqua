@@ -15,6 +15,9 @@ struct FlatEntry {
     duration: Option<u64>,
 }
 
+/// How many results an in-app search loads.
+pub const SEARCH_COUNT: u64 = 25;
+
 /// Search YouTube for up to `n` songs.
 pub fn find(query: &str, n: u64) -> std::io::Result<Vec<Track>> {
     let out = std::process::Command::new("yt-dlp")

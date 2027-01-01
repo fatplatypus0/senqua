@@ -1,5 +1,5 @@
 //! Track / Player types and the pure state machine: queue navigation, elapsed
-//! time, generation filtering. No services here — this module is fully
+//! time, generation filtering, queue management. No I/O here — fully
 //! unit-testable (mirrored by `port/state_sim.py`).
 use std::sync::mpsc::Sender;
 use std::time::Instant;
@@ -7,7 +7,7 @@ use std::time::Instant;
 use crate::watcher::{self, Cmd};
 
 /// One playable item: a flat search entry, resolved to a stream only when played.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Track {
     pub id: String,
     pub title: String,
@@ -52,7 +52,7 @@ impl Player {
             gen: 1,
             pos_s: 0,
             started: None,
-            status: "empty queue".to_string(),
+            status: String::new(),
         }
     }
 }
@@ -168,6 +168,87 @@ pub fn restart_at(p: &mut Player, pos_s: u64, tx: &Sender<Cmd>) {
         volume: p.volume,
     };
     let _ = tx.send(c);
+}
+
+/// Appends tracks to the end of the queue.
+pub fn append_tracks(p: &mut Player, ts: Vec<Track>) {
+    p.queue.extend(ts);
+}
+
+/// Adds one track unless it is already queued; returns true when added.
+pub fn add_track(p: &mut Player, t: Track) -> bool {
+    if p.queue.iter().any(|x| x.id == t.id) {
+        return false;
+    }
+    p.queue.push(t);
+    true
+}
+
+/// Removes queue entry `i`. Removing the playing track stops playback.
+pub fn remove_at(p: &mut Player, i: usize, tx: &Sender<Cmd>) {
+    if i >= p.queue.len() {
+        return;
+    }
+    let was_cur = i == p.cur;
+    p.queue.remove(i);
+    if p.cur > i {
+        p.cur -= 1;
+    }
+    if p.sel > i {
+        p.sel -= 1;
+    }
+    if was_cur {
+        if p.playing {
+            p.playing = false;
+            p.paused = false;
+            p.started = None;
+            p.pos_s = 0;
+            let _ = tx.send(Cmd::Stop);
+        }
+        if p.cur >= p.queue.len() {
+            p.cur = p.queue.len().saturating_sub(1);
+        }
+        p.sel = p.sel.min(p.cur);
+    }
+}
+
+/// Swaps entries `i` and `i-1`, keeping `cur`/`sel` pointing at their tracks.
+pub fn move_up(p: &mut Player, i: usize) {
+    if i == 0 || i >= p.queue.len() {
+        return;
+    }
+    p.queue.swap(i - 1, i);
+    if p.cur == i {
+        p.cur = i - 1;
+    } else if p.cur == i - 1 {
+        p.cur = i;
+    }
+    if p.sel == i {
+        p.sel = i - 1;
+    } else if p.sel == i - 1 {
+        p.sel = i;
+    }
+}
+
+/// Swaps entries `i` and `i+1`, keeping `cur`/`sel` pointing at their tracks.
+pub fn move_down(p: &mut Player, i: usize) {
+    if i + 1 < p.queue.len() {
+        move_up(p, i + 1);
+    }
+}
+
+/// Clears the queue and stops playback.
+pub fn clear_queue(p: &mut Player, tx: &Sender<Cmd>) {
+    if p.playing {
+        p.playing = false;
+        p.paused = false;
+        p.started = None;
+        p.pos_s = 0;
+        let _ = tx.send(Cmd::Stop);
+    }
+    p.queue.clear();
+    p.cur = 0;
+    p.sel = 0;
 }
 
 /// Watcher notifications: a generation-matched end advances the queue; anything
@@ -359,5 +440,65 @@ mod tests {
         assert_eq!(id, "a");
         assert_eq!(seek, 37);
         assert_eq!(vol, 55);
+    }
+
+    #[test]
+    fn add_and_append_track() {
+        let mut p = Player::new();
+        assert!(add_track(&mut p, tr("a", 10)));
+        assert!(!add_track(&mut p, tr("a", 10))); // no duplicates
+        assert!(add_track(&mut p, tr("b", 20)));
+        assert_eq!(p.queue.len(), 2);
+        append_tracks(&mut p, vec![tr("c", 30)]);
+        assert_eq!(p.queue.len(), 3);
+    }
+
+    #[test]
+    fn remove_at_keeps_pointers_on_their_tracks() {
+        let (tx, rx) = mpsc::channel();
+        let mut p = Player::new();
+        p.queue = vec![tr("a", 10), tr("b", 20), tr("c", 30)];
+        p.playing = true;
+        p.cur = 1; // playing "b"
+        remove_at(&mut p, 0, &tx); // remove "a"
+        assert_eq!(p.queue.len(), 2);
+        assert_eq!(p.cur, 0); // still "b"
+        assert_eq!(p.queue[p.cur].id, "b");
+        remove_at(&mut p, 0, &tx); // remove the playing track
+        assert!(matches!(rx.try_recv().unwrap(), Cmd::Stop));
+        assert!(!p.playing);
+        assert_eq!(p.cur, 0); // now "c"
+        assert_eq!(p.queue[p.cur].id, "c");
+    }
+
+    #[test]
+    fn move_up_and_down_follow_the_tracks() {
+        let mut p = Player::new();
+        p.queue = vec![tr("a", 10), tr("b", 20), tr("c", 30)];
+        p.cur = 2; // "c"
+        move_up(&mut p, 2); // swap b and c -> a, c, b; cur follows c to index 1
+        assert_eq!(p.queue[1].id, "c");
+        assert_eq!(p.cur, 1);
+        move_down(&mut p, 1); // swap back
+        assert_eq!(p.queue[2].id, "c");
+        assert_eq!(p.cur, 2);
+        move_up(&mut p, 0); // no-op at the top
+        assert_eq!(p.queue[0].id, "a");
+        p.sel = 1;
+        move_up(&mut p, 1);
+        assert_eq!(p.sel, 0);
+    }
+
+    #[test]
+    fn clear_queue_stops_and_empties() {
+        let (tx, rx) = mpsc::channel();
+        let mut p = Player::new();
+        p.queue = vec![tr("a", 10)];
+        p.playing = true;
+        clear_queue(&mut p, &tx);
+        assert!(matches!(rx.try_recv().unwrap(), Cmd::Stop));
+        assert!(p.queue.is_empty());
+        assert!(!p.playing);
+        assert_eq!(p.cur, 0);
     }
 }
