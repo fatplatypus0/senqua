@@ -300,7 +300,8 @@ mod tests {
         let mut p = Player::new();
         p.queue = vec![tr("a", 10), tr("b", 20)];
         p.playing = true;
-        on_msg(&mut p, watcher::Msg::TrackEnded(p.gen), &tx);
+        let g = p.gen;
+        on_msg(&mut p, watcher::Msg::TrackEnded(g), &tx);
         let (gen, id, seek, vol) = expect_play(rx.try_recv().unwrap());
         assert_eq!(gen, 2);
         assert_eq!(id, "b");
@@ -308,7 +309,8 @@ mod tests {
         assert_eq!(vol, 80);
         assert_eq!(p.cur, 1);
         // Last track, repeat off: the queue ends.
-        on_msg(&mut p, watcher::Msg::TrackEnded(p.gen), &tx);
+        let g = p.gen;
+        on_msg(&mut p, watcher::Msg::TrackEnded(g), &tx);
         assert!(rx.try_recv().is_err());
         assert!(!p.playing);
         assert_eq!(p.status, "queue ended");
@@ -321,7 +323,8 @@ mod tests {
         p.queue = vec![tr("a", 10)];
         p.playing = true;
         p.repeat = 1;
-        on_msg(&mut p, watcher::Msg::TrackEnded(p.gen), &tx);
+        let g = p.gen;
+        on_msg(&mut p, watcher::Msg::TrackEnded(g), &tx);
         let (gen, id, seek, _) = expect_play(rx.try_recv().unwrap());
         assert_eq!(gen, 2);
         assert_eq!(id, "a");
@@ -335,7 +338,8 @@ mod tests {
         let mut p = Player::new();
         p.queue = vec![tr("a", 10)];
         p.playing = true;
-        on_msg(&mut p, watcher::Msg::Failed(p.gen), &tx);
+        let g = p.gen;
+        on_msg(&mut p, watcher::Msg::Failed(g), &tx);
         assert!(rx.try_recv().is_err());
         assert!(!p.playing);
         assert_eq!(p.status, "all doors refused this track");
