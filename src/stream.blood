@@ -101,7 +101,7 @@ pub fn ytdlp_url(video_id: str, visionos: bool) -> str needs { std.sys.Process }
         argv.push("--extractor-args")
         argv.push("youtube:player_client=visionos")
     }
-    argv.push(u)
+    argv.push(move u)
     let out = ytdlp_once(argv)?
     out
 }
@@ -148,7 +148,7 @@ pub fn play(url: str, seek_s: u64, volume: u64, dir: str) needs { std.sys.Proces
     let argv = Vec.new<str>()
     argv.push("/bin/sh")
     argv.push("-c")
-    argv.push(script)
+    argv.push(move script)
     let out = std.sys.Process.run(std.sys.argv_command(argv))?
 }
 
@@ -162,7 +162,7 @@ priv fn sh_run(script: str) needs { std.sys.Process } {
     let argv = Vec.new<str>()
     argv.push("/bin/sh")
     argv.push("-c")
-    argv.push(script)
+    argv.push(move script)
     let _ = try {
         std.sys.Process.run(std.sys.argv_command(argv))?
         true
