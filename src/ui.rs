@@ -362,21 +362,17 @@ impl SenquaApp {
         let tex = self.art.get(&t.id).cloned();
         let liked = self.lib.is_liked(&t.id);
         ui.horizontal(|ui| {
-            let art = match tex {
-                Some(tex) => ui.add(
+            if let Some(tex) = tex {
+                ui.add(
                     Image::new(&tex)
                         .max_size(Vec2::splat(36.0))
                         .corner_radius(6),
-                ),
-                None => {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
-                    ui.painter().rect_filled(rect, 6.0, theme::CARD);
-                    theme::paint_centered(ui.painter(), rect, theme::I_MUSIC_NOTE, 15.0, theme::icons(), MUTED_FG);
-                    let _ = rect;
-                    None
-                }
-            };
-            let _ = art;
+                );
+            } else {
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                ui.painter().rect_filled(rect, 6.0, theme::CARD);
+                theme::paint_centered(ui.painter(), rect, theme::I_MUSIC_NOTE, 15.0, theme::icons(), MUTED_FG);
+            }
             ui.vertical(|ui| {
                 let fg = if liked { theme::ACCENT } else { FG };
                 ui.label(theme::text(&theme::truncate(&t.title, 22), 13.0, theme::sans_med(), fg));
