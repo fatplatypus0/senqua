@@ -659,6 +659,9 @@ impl SenquaApp {
                     if acts.play {
                         self.play_track(t);
                     }
+                    if let Some(name) = acts.artist {
+                        self.open_artist(&name);
+                    }
                 }
             }
             if picks.is_empty() && recent.is_empty() && !searching {
@@ -731,6 +734,9 @@ impl SenquaApp {
                 if acts.remove {
                     state::remove_at(&mut self.p, i, &self.tx_cmd);
                 }
+                if let Some(name) = acts.artist {
+                    self.open_artist(&name);
+                }
             }
         });
     }
@@ -762,6 +768,9 @@ impl SenquaApp {
                         if acts.play {
                             self.play_track(t);
                         }
+                        if let Some(name) = acts.artist {
+                            self.open_artist(&name);
+                        }
                     }
                 }
                 LibTab::History => {
@@ -773,6 +782,9 @@ impl SenquaApp {
                         let acts = self.list_row(ui, ("hist", i, ""), i + 1, t, false, false);
                         if acts.play {
                             self.play_track(t);
+                        }
+                        if let Some(name) = acts.artist {
+                            self.open_artist(&name);
                         }
                     }
                 }
@@ -842,6 +854,9 @@ impl SenquaApp {
                 let acts = self.list_row(ui, ("artist", i, ""), i + 1, t, false, false);
                 if acts.play {
                     self.play_track(t);
+                }
+                if let Some(name) = acts.artist {
+                    self.open_artist(&name);
                 }
             }
         });
@@ -925,6 +940,9 @@ impl SenquaApp {
                                 let acts = self.list_row(r, ("playerq", i, ""), i + 1, qt, false, i == cur);
                                 if acts.play {
                                     play_row = Some(qt.clone());
+                                }
+                                if acts.artist.is_some() {
+                                    artist_click = true;
                                 }
                             }
                         });

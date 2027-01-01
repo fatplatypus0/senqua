@@ -107,7 +107,6 @@ pub const I_VOLUME: &str = "\u{e050}";
 pub const I_VOLUME_OFF: &str = "\u{e04f}";
 pub const I_LYRICS: &str = "\u{ec0b}";
 pub const I_MUSIC_NOTE: &str = "\u{e405}";
-pub const I_GRAPHIC_EQ: &str = "\u{e1b8}";
 pub const I_CHEVRON_LEFT: &str = "\u{e5cb}";
 pub const I_ADD: &str = "\u{e145}";
 pub const I_CLOSE: &str = "\u{e5cd}";
