@@ -90,13 +90,6 @@ pub fn elapsed_s(p: &Player, now: Instant) -> u64 {
     out
 }
 
-/// Text progress bar cells: filled blocks then empty cells.
-pub fn bar(frac: f64, width: usize) -> String {
-    let frac = frac.clamp(0.0, 1.0);
-    let filled = ((frac * width as f64) as usize).min(width);
-    format!("{}{}", "#".repeat(filled), "-".repeat(width - filled))
-}
-
 /// Index played after the current one ends. Shuffle walks forward (cheap and
 /// deterministic); repeat all wraps; repeat off stops at the end.
 pub fn next_index(p: &Player) -> usize {
@@ -168,11 +161,6 @@ pub fn restart_at(p: &mut Player, pos_s: u64, tx: &Sender<Cmd>) {
         volume: p.volume,
     };
     let _ = tx.send(c);
-}
-
-/// Appends tracks to the end of the queue.
-pub fn append_tracks(p: &mut Player, ts: Vec<Track>) {
-    p.queue.extend(ts);
 }
 
 /// Adds one track unless it is already queued; returns true when added.
@@ -324,15 +312,6 @@ mod tests {
     }
 
     #[test]
-    fn progress_bar_cells() {
-        assert_eq!(bar(0.0, 10), "----------");
-        assert_eq!(bar(0.4, 10), "####------");
-        assert_eq!(bar(1.0, 10), "##########");
-        assert_eq!(bar(2.0, 10), "##########");
-        assert_eq!(bar(-1.0, 10), "----------");
-    }
-
-    #[test]
     fn queue_navigation() {
         let mut p = Player::new();
         p.queue = vec![tr("a", 10), tr("b", 20), tr("c", 30)];
@@ -443,14 +422,12 @@ mod tests {
     }
 
     #[test]
-    fn add_and_append_track() {
+    fn add_track_dedupes() {
         let mut p = Player::new();
         assert!(add_track(&mut p, tr("a", 10)));
         assert!(!add_track(&mut p, tr("a", 10))); // no duplicates
         assert!(add_track(&mut p, tr("b", 20)));
         assert_eq!(p.queue.len(), 2);
-        append_tracks(&mut p, vec![tr("c", 30)]);
-        assert_eq!(p.queue.len(), 3);
     }
 
     #[test]

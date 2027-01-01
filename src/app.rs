@@ -11,7 +11,7 @@ use crate::art;
 use crate::library;
 use crate::net;
 use crate::state;
-use crate::ui::{self, UiState};
+use crate::ui::UiState;
 use crate::watcher::{self, Msg};
 
 pub struct SenquaApp {

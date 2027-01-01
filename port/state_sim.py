@@ -72,13 +72,6 @@ def prev_index(p: Player) -> int:
     return p.cur - 1 if p.cur > 0 else n - 1
 
 
-def bar(frac: float, width: int) -> str:
-    """Progress bar cells: filled blocks then empty cells."""
-    frac = min(max(frac, 0.0), 1.0)
-    filled = int(frac * width)
-    return "#" * filled + "-" * (width - filled)
-
-
 def gain_str(v: int) -> str:
     """ffmpeg volume filter gain for a 0..100 percent."""
     return f"{v // 100}.{pad2(v % 100)}"
@@ -211,13 +204,6 @@ p.gen = 12
 p.playing = True
 on_msg(p, ("failed", 12), sends)
 assert not p.playing and p.status == "all doors refused this track"
-
-# --- progress bar ---
-assert bar(0.0, 10) == "----------"
-assert bar(0.4, 10) == "####------"
-assert bar(1.0, 10) == "##########"
-assert bar(2.0, 10) == "##########"   # clamped
-assert bar(-1.0, 10) == "----------"
 
 # --- ffmpeg gain strings ---
 assert gain_str(100) == "1.00"
