@@ -13,11 +13,19 @@ priv struct Entry {
 /// Search YouTube for up to `n` songs. Anonymous: yt-dlp with no cookies and no
 /// config file, one flat JSON line per hit.
 pub fn find(query: str, n: u64) -> Vec<state.Track> needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
-    parse_lines(query_lines(query, n))
+    parse_lines(query_lines(query, n)?)
 }
 
 priv fn query_lines(query: str, n: u64) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let argv = ["yt-dlp", "--ignore-config", "--flat-playlist", "-j", "--no-playlist", "-I", "1:$n", "ytsearch$n:$query"]
+    let argv = Vec.new<str>()
+    argv.push("yt-dlp")
+    argv.push("--ignore-config")
+    argv.push("--flat-playlist")
+    argv.push("-j")
+    argv.push("--no-playlist")
+    argv.push("-I")
+    argv.push("1:$n")
+    argv.push("ytsearch$n:$query")
     let out = std.sys.Process.run(std.sys.argv_command(argv))?
     out.stdout
 }

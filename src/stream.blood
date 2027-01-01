@@ -92,12 +92,17 @@ priv fn pick_audio(r: PlayerResp) -> str {
 /// client chain including the m3u8 audio fallback. `--ignore-config` always.
 pub fn ytdlp_url(video_id: str, visionos: bool) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
     let u = "https://www.youtube.com/watch?v=$video_id"
-    let out = ""
+    let argv = Vec.new<str>()
+    argv.push("yt-dlp")
+    argv.push("--ignore-config")
+    argv.push("--no-playlist")
+    argv.push("-j")
     if visionos {
-        out = ytdlp_once(["yt-dlp", "--ignore-config", "--no-playlist", "-j", "--extractor-args", "youtube:player_client=visionos", u])?
-    } else {
-        out = ytdlp_once(["yt-dlp", "--ignore-config", "--no-playlist", "-j", u])?
+        argv.push("--extractor-args")
+        argv.push("youtube:player_client=visionos")
     }
+    argv.push(u)
+    let out = ytdlp_once(argv)?
     out
 }
 
