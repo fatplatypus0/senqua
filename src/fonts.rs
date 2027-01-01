@@ -32,7 +32,10 @@ pub fn install(ctx: &eframe::egui::Context) {
     for (name, bytes) in FONTS {
         fonts
             .font_data
-            .insert((*name).to_string(), FontData::from_static(bytes));
+            .insert(
+                (*name).to_string(),
+                std::sync::Arc::new(FontData::from_static(bytes)),
+            );
     }
     // Named families: one per weight, icons as the glyph fallback so a
     // missing icon in a face still renders.
