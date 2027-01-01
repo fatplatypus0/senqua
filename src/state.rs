@@ -288,8 +288,9 @@ mod tests {
     fn stale_notifications_are_ignored() {
         let (tx, rx) = mpsc::channel();
         let mut p = Player::new();
-        on_msg(&mut p, watcher::Msg::TrackEnded(p.gen - 1), &tx);
-        on_msg(&mut p, watcher::Msg::Failed(p.gen - 1), &tx);
+        let stale = p.gen - 1;
+        on_msg(&mut p, watcher::Msg::TrackEnded(stale), &tx);
+        on_msg(&mut p, watcher::Msg::Failed(stale), &tx);
         assert!(rx.try_recv().is_err());
         assert!(!p.playing);
     }
