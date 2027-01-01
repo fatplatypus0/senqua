@@ -15,7 +15,7 @@ jobs:
       - name: Set up Blood
         uses: anomalyco/blood/.github/actions/setup-blood@dev
         with:
-          version: v0.0.30
+          version: 0.0.30
 
       - name: Install playback tools for tests
         run: |
