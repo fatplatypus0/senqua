@@ -10,7 +10,10 @@ permissions:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    # ubuntu-24.04 pins glibc 2.39: the binary runs on Ubuntu 24.04+/Debian 13+
+    # (and Zorin 18 et al). Building on a newer runner would embed a newer
+    # glibc requirement and break installs on those distros.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -37,17 +40,22 @@ jobs:
 
       - name: Build
         if: env.SKIP != 'true'
+        run: cargo build --release
+
+      - name: Package .deb
+        if: env.SKIP != 'true'
         run: |
-          cargo build --release
+          bash packaging/deb.sh "$VERSION" target/release/senqua "senqua_${VERSION}_amd64.deb"
           cp target/release/senqua senqua-linux-x86_64
           chmod +x senqua-linux-x86_64
-          sha256sum senqua-linux-x86_64 > SHA256SUMS.txt
+          sha256sum senqua-linux-x86_64 "senqua_${VERSION}_amd64.deb" > SHA256SUMS.txt
+          dpkg-deb --info "senqua_${VERSION}_amd64.deb" | head -20
 
       - name: Publish release
         if: env.SKIP != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v$VERSION" senqua-linux-x86_64 SHA256SUMS.txt \
+          gh release create "v$VERSION" senqua-linux-x86_64 "senqua_${VERSION}_amd64.deb" SHA256SUMS.txt \
             --title "senqua v$VERSION" \
-            --notes "Anonymous YouTube Music client (Rust GUI: egui/eframe glow) with in-app search, queue, library, cover art and synced lyrics. Requirements on your PATH: yt-dlp (with deno available), ffmpeg, aplay (alsa-utils). Run it in a desktop session. See the README for the anonymity model."
+            --notes "Anonymous YouTube Music client (Rust GUI: egui/eframe glow) with in-app search, queue, library, cover art and synced lyrics. Install the .deb (sudo apt install ./senqua_${VERSION}_amd64.deb) — it puts senqua in your app menu and pulls ffmpeg/alsa-utils; you still need yt-dlp (with deno available) on your PATH. The raw binary needs glibc 2.39+ (Ubuntu 24.04+, Debian 13+). Playback is anonymous: no cookies, no sign-in."

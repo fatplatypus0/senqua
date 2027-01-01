@@ -19,7 +19,10 @@ env:
 
 jobs:
   rust:
-    runs-on: ubuntu-latest
+    # ubuntu-24.04 pins glibc 2.39 so release binaries run on Ubuntu 24.04+ /
+    # Debian 13+ / Zorin 18 (a newer runner would embed a newer glibc
+    # requirement, as seen with the 2.43-vs-2.39 breakage).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -68,9 +71,22 @@ jobs:
             echo "::notice::senqua RSS: ${RSS} KB ($(( RSS / 1024 )) MB) — target 5120–20480 KB"
           fi
 
+      - name: Package .deb (build check)
+        run: |
+          bash packaging/deb.sh "$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)" \
+            target/release/senqua /tmp/senqua_ci_amd64.deb
+          dpkg-deb --info /tmp/senqua_ci_amd64.deb | head -20
+
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
           name: senqua-linux-x86_64
           path: target/release/senqua
+          if-no-files-found: error
+
+      - name: Upload .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: senqua-deb
+          path: /tmp/senqua_ci_amd64.deb
           if-no-files-found: error

@@ -1,21 +1,25 @@
-//! GUI: panels and widgets (egui 0.38.1 APIs — verified from source; see
-//! port/README.md). Actions are methods on `SenquaApp`; this file adds the
-//! drawing half.
+//! GUI: the senqua desktop client — a limusic-inspired layout: left sidebar
+//! with nav pills and recently played, home screen with greeting + mood chips
+//! + cover-card rows, search results as a cover-card grid, library rows,
+//! synced-lyrics side panel, and a full play bar with a circular accent play
+//! button. egui 0.38.1 APIs verified from source (port/README.md). Actions are
+//! methods on `SenquaApp`.
 use std::time::Instant;
 
-use eframe::egui::{self, Align, FontId, Image, Key, Rect, ScrollArea, Sense, Slider, Vec2};
+use eframe::egui::{self, Align, Align2, Button, CornerRadius, FontId, Image, Key, Label, Rect, RichText, ScrollArea, Sense, Slider, Vec2};
 
 use crate::app::SenquaApp;
 use crate::lyrics;
 use crate::net;
-use crate::state;
+use crate::state::{self, Track};
+use crate::theme;
 use crate::watcher;
 
 /// Which central tab is visible.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Tab {
-    Results,
-    Queue,
+    Home,
+    Search,
     Library,
 }
 
@@ -26,7 +30,7 @@ pub struct UiState {
     pub search: String,
     pub last_query: String,
     pub tab: Tab,
-    pub results: Vec<state::Track>,
+    pub results: Vec<Track>,
     pub searching: bool,
     pub search_focused: bool,
     /// Lyrics for `lyrics_for` (the current track), when loaded.
@@ -46,7 +50,7 @@ impl Default for UiState {
         UiState {
             search: String::new(),
             last_query: String::new(),
-            tab: Tab::Results,
+            tab: Tab::Home,
             results: Vec::new(),
             searching: false,
             search_focused: false,
@@ -61,6 +65,8 @@ impl Default for UiState {
     }
 }
 
+const CARD: f32 = 132.0;
+
 impl SenquaApp {
     // ------------------------------------------------------------ actions
 
@@ -71,13 +77,13 @@ impl SenquaApp {
             return;
         }
         self.st.last_query = q.clone();
-        self.st.tab = Tab::Results;
+        self.st.tab = Tab::Search;
         self.st.searching = true;
         let _ = self.tx_net.send(net::Job::Search { query: q });
     }
 
     /// Plays a track: jumps to it if it is already queued, else appends it.
-    pub fn play_track(&mut self, t: &state::Track) {
+    pub fn play_track(&mut self, t: &Track) {
         let idx = self
             .p
             .queue
@@ -91,7 +97,7 @@ impl SenquaApp {
     }
 
     /// Adds a track to the queue without playing it.
-    pub fn add_to_queue(&mut self, t: &state::Track) {
+    pub fn add_to_queue(&mut self, t: &Track) {
         if state::add_track(&mut self.p, t.clone()) {
             self.p.status = "added to queue".to_string();
         } else {
@@ -164,192 +170,64 @@ impl SenquaApp {
     }
 
     /// Likes/unlikes the track; returns the new state.
-    pub fn toggle_like(&mut self, t: &state::Track) -> bool {
+    pub fn toggle_like(&mut self, t: &Track) -> bool {
         let liked = self.lib.toggle_like(t);
         self.save_library();
         liked
     }
 
+    // ------------------------------------------------------------ sidebar
+
+    /// Left sidebar: brand, nav pills, recently played, version.
+    pub fn sidebar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::left("sidebar")
+            .exact_size(228.0)
+            .resizable(false)
+            .show(ui, |ui| {
+                ui.add_space(10.0);
+                theme::brand(ui);
+                ui.add_space(14.0);
+                if theme::pill(ui, self.st.tab == Tab::Home, "Home").clicked() {
+                    self.st.tab = Tab::Home;
+                }
+                if theme::pill(ui, self.st.tab == Tab::Search, "Search").clicked() {
+                    self.st.tab = Tab::Search;
+                }
+                if theme::pill(ui, self.st.tab == Tab::Library, "Library").clicked() {
+                    self.st.tab = Tab::Library;
+                }
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(4.0);
+                ui.strong("Recently played");
+                let recent: Vec<Track> = self.lib.history.iter().take(6).cloned().collect();
+                if recent.is_empty() {
+                    ui.weak("Nothing yet");
+                } else {
+                    for t in recent {
+                        let liked = self.lib.is_liked(&t.id);
+                        let mark = if liked { "♥" } else { "·" };
+                        let label = RichText::new(format!("{mark} {}", truncate(&t.title, 20)))
+                            .size(13.0);
+                        let r = ui.add(
+                            Button::new(label)
+                                .fill(egui::Color32::TRANSPARENT)
+                                .min_size(Vec2::new(192.0, 22.0)),
+                        );
+                        if r.clicked() {
+                            self.play_track(&t);
+                        }
+                    }
+                }
+                ui.add_space(8.0);
+                ui.weak(concat!("senqua v", env!("CARGO_PKG_VERSION")));
+            });
+    }
+
     // ------------------------------------------------------------ panels
 
-    /// Bottom play bar: cover, track info, transport, seek + volume.
-    pub fn playbar(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::bottom("playbar")
-            .exact_size(92.0)
-            .show(ui, |ui| {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    self.playbar_left(ui);
-                    ui.separator();
-                    self.playbar_middle(ui);
-                    ui.separator();
-                    self.playbar_right(ui);
-                });
-            });
-    }
-
-    fn playbar_left(&mut self, ui: &mut egui::Ui) {
-        let cur = self.p.queue.get(self.p.cur).cloned();
-        let Some(t) = cur else {
-            ui.allocate_exact_size(Vec2::splat(64.0), Sense::hover());
-            ui.weak("Nothing playing");
-            return;
-        };
-        // Cover art (texture cached; fetched by the net worker).
-        let tex = self.art.get(&t.id).cloned();
-        match tex {
-            Some(tex) => {
-                ui.add(Image::new(&tex).max_size(Vec2::splat(64.0)));
-            }
-            None => {
-                ui.allocate_exact_size(Vec2::splat(64.0), Sense::hover());
-            }
-        }
-        ui.vertical(|ui| {
-            ui.strong(&t.title);
-            ui.weak(&t.uploader);
-            let mut s = if self.p.playing && self.p.paused {
-                "paused".to_string()
-            } else if self.p.playing {
-                String::new()
-            } else {
-                "stopped".to_string()
-            };
-            match self.p.repeat {
-                1 => s.push_str(" · repeat one"),
-                2 => s.push_str(" · repeat all"),
-                _ => {}
-            }
-            if self.p.shuffle {
-                s.push_str(" · shuffle");
-            }
-            if !self.p.status.is_empty() {
-                if !s.is_empty() {
-                    s.push_str(" · ");
-                }
-                s.push_str(&self.p.status);
-            }
-            if !s.is_empty() {
-                ui.weak(s);
-            }
-        });
-    }
-
-    fn playbar_middle(&mut self, ui: &mut egui::Ui) {
-        let (elapsed, dur) = {
-            let e = state::elapsed_s(&self.p, Instant::now());
-            let d = self
-                .p
-                .queue
-                .get(self.p.cur)
-                .map(|t| t.seconds)
-                .unwrap_or(0);
-            (e as f64, d as f64)
-        };
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                if ui.button("⏮").clicked() {
-                    self.skip_prev();
-                }
-                let paused = self.p.playing && self.p.paused;
-                let label = if self.p.playing && !paused {
-                    "⏸"
-                } else {
-                    "▶"
-                };
-                if ui.button(label).clicked() && self.p.playing {
-                    self.toggle_pause();
-                }
-                if ui.button("⏭").clicked() {
-                    self.skip_next();
-                }
-                let shown = self.st.seek_drag.unwrap_or(elapsed).round() as u64;
-                ui.weak(format!(
-                    "{} / {}",
-                    state::fmt_time(shown),
-                    state::fmt_time(dur.round() as u64)
-                ));
-            });
-            // Seek slider: preview while dragging, apply on release.
-            let mut v = self.st.seek_drag.unwrap_or(elapsed);
-            let r = ui.add(
-                Slider::new(&mut v, 0.0..=dur.max(1.0))
-                    .show_value(false)
-                    .text(""),
-            );
-            if r.changed() {
-                self.st.seek_drag = Some(v);
-            }
-            let release = r.drag_stopped()
-                || (self.st.seek_drag.is_some()
-                    && !r.dragged()
-                    && !r.is_pointer_button_down_on());
-            if release {
-                if let Some(d) = self.st.seek_drag.take() {
-                    self.seek_to(d);
-                }
-            }
-        });
-    }
-
-    fn playbar_right(&mut self, ui: &mut egui::Ui) {
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                let cur = self.p.queue.get(self.p.cur).cloned();
-                if let Some(t) = cur {
-                    let liked = self.lib.is_liked(&t.id);
-                    let label = if liked { "♥ Liked" } else { "♡ Like" };
-                    if ui
-                        .add(egui::Button::new(label).small())
-                        .clicked()
-                    {
-                        self.toggle_like(&t);
-                    }
-                }
-                let rep = match self.p.repeat {
-                    0 => "Repeat: off",
-                    1 => "Repeat: one",
-                    _ => "Repeat: all",
-                };
-                if ui.add(egui::Button::new(rep).small()).clicked() {
-                    self.p.repeat = (self.p.repeat + 1) % 3;
-                }
-                let sh = if self.p.shuffle {
-                    "Shuffle: on"
-                } else {
-                    "Shuffle: off"
-                };
-                if ui.add(egui::Button::new(sh).small()).clicked() {
-                    self.p.shuffle = !self.p.shuffle;
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.weak("vol");
-                let mut v = self.st.vol_drag.unwrap_or(self.p.volume);
-                let r = ui.add_sized(
-                    [120.0, 18.0],
-                    Slider::new(&mut v, 0..=100).show_value(false).text(""),
-                );
-                if r.changed() {
-                    self.st.vol_drag = Some(v);
-                }
-                let release = r.drag_stopped()
-                    || (self.st.vol_drag.is_some()
-                        && !r.dragged()
-                        && !r.is_pointer_button_down_on());
-                if release {
-                    if let Some(nv) = self.st.vol_drag.take() {
-                        self.set_volume(nv);
-                    }
-                }
-                ui.weak(format!("{}%", self.p.volume));
-            });
-        });
-    }
-
     /// Right side panel: synced lyrics with click-to-seek on the text rect
-    /// only (the v0.1 behaviour, now centered via a computed dx, never galley
-    /// halign).
+    /// only, centered via a computed dx (never galley halign).
     pub fn lyrics_panel(&mut self, ui: &mut egui::Ui) {
         egui::Panel::right("lyrics")
             .exact_size(330.0)
@@ -425,16 +303,19 @@ impl SenquaApp {
                     let gal = ui.painter().layout_no_wrap(line.text.clone(), font, color);
                     let gsize = gal.size();
                     let row_h = (gsize.y + 10.0).max(22.0);
-                    let (rect, resp) =
-                        ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
+                    let (rect, resp) = ui
+                        .allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
                     // Center via a computed dx; galley Center would center
                     // around the paint origin instead (egui 0.36+ fact).
                     let dx = ((rect.width() - gsize.x) / 2.0).max(0.0);
                     let text_rect =
                         Rect::from_min_size(rect.left_top() + Vec2::new(dx, 5.0), gsize);
                     if active {
-                        ui.painter()
-                            .rect_filled(text_rect.expand(8.0), 6.0, ui.visuals().selection.bg_fill);
+                        ui.painter().rect_filled(
+                            text_rect.expand(8.0),
+                            6.0,
+                            ui.visuals().selection.bg_fill,
+                        );
                     }
                     ui.painter().galley(text_rect.left_top(), gal, color);
                     if resp.clicked() {
@@ -455,22 +336,140 @@ impl SenquaApp {
         );
     }
 
-    /// Central area: search bar, tabs, and the active tab's list.
+    // ------------------------------------------------------------ central
+
+    /// Central area: per-tab views.
     pub fn central_panel(&mut self, ui: &mut egui::Ui) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            self.search_bar(ui);
+        egui::CentralPanel::default().show(ui, |ui| match self.st.tab {
+            Tab::Home => self.home_view(ui),
+            Tab::Search => self.search_view(ui),
+            Tab::Library => self.library_view(ui),
+        });
+    }
+
+    fn home_view(&mut self, ui: &mut egui::Ui) {
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
+            ui.label(RichText::new(theme::greeting()).size(28.0).strong());
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.weak("Moods:");
+                for c in theme::CHIPS {
+                    if theme::chip(ui, c).clicked() {
+                        self.st.search = c.to_string();
+                        self.do_search();
+                    }
+                }
+            });
+            ui.add_space(10.0);
+
+            let recent: Vec<Track> = self.lib.history.iter().take(10).cloned().collect();
+            if !recent.is_empty() {
+                ui.strong("Recently played");
+                self.card_row(ui, ("recent", &recent));
+                ui.add_space(10.0);
+            }
+            let picks: Vec<Track> = self.st.results.iter().take(10).cloned().collect();
+            if !picks.is_empty() {
+                ui.strong(format!("From your search — {}", self.st.last_query));
+                self.card_row(ui, ("picks", &picks));
+            }
+            if recent.is_empty() && picks.is_empty() {
+                ui.weak(
+                    "Search for music (mood chips above or the Search tab), play something, and it will show up here.",
+                );
+            }
+        });
+    }
+
+    fn search_view(&mut self, ui: &mut egui::Ui) {
+        self.search_bar(ui);
+        ui.add_space(6.0);
+        let results = self.st.results.clone();
+        let searching = self.st.searching;
+        let last = self.st.last_query.clone();
+        if results.is_empty() {
+            if searching {
+                ui.spinner();
+                ui.weak(format!("Searching for “{last}”…"));
+            } else if last.is_empty() {
+                ui.weak("Search YouTube Music — no sign-in, no cookies.");
+            } else {
+                ui.weak(format!("No results for “{last}”."));
+            }
+            return;
+        }
+        ui.weak(format!("{} results", results.len()));
+        ui.add_space(4.0);
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            egui::Grid::new("results_grid")
+                .num_columns(5)
+                .min_col_width(150.0)
+                .spacing([14.0, 14.0])
+                .show(ui, |ui| {
+                    for chunk in results.chunks(5) {
+                        for t in chunk {
+                            self.cover_card(ui, ("grid", t.id.as_str(), ""), t);
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+    }
+
+    fn library_view(&mut self, ui: &mut egui::Ui) {
+        let likes = self.lib.likes.clone();
+        let history = self.lib.history.clone();
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.add_space(2.0);
+            ui.strong("Liked tracks");
+            ui.add_space(2.0);
+            if likes.is_empty() {
+                ui.weak("Nothing liked yet — use ♥ in the play bar.");
+            } else {
+                for (i, t) in likes.iter().enumerate() {
+                    self.lib_row(ui, ("like", i, ""), t);
+                }
+            }
+            ui.add_space(10.0);
+            ui.strong("Recently played");
+            ui.add_space(2.0);
+            if history.is_empty() {
+                ui.weak("Nothing played yet.");
+            } else {
+                for (i, t) in history.iter().enumerate() {
+                    self.lib_row(ui, ("hist", i, ""), t);
+                }
+            }
+        });
+    }
+
+    fn lib_row(&mut self, ui: &mut egui::Ui, salt: (&str, usize, &str), t: &Track) {
+        ui.push_id(salt, |ui| {
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.st.tab, Tab::Results, "Results");
-                ui.selectable_value(&mut self.st.tab, Tab::Queue, "Queue");
-                ui.selectable_value(&mut self.st.tab, Tab::Library, "Library");
+                self.thumb(ui, &t.id, 44.0);
+                ui.vertical(|ui| {
+                    ui.strong(RichText::new(&t.title).size(14.5));
+                    ui.weak(format!(
+                        "{} · {}",
+                        t.uploader,
+                        state::fmt_time(t.seconds)
+                    ));
+                });
+                if ui.add(Button::new("Play").small()).clicked() {
+                    self.play_track(t);
+                }
+                if ui.add(Button::new("+ Queue").small()).clicked() {
+                    self.add_to_queue(t);
+                }
+                if ui
+                    .add(Button::new(if self.lib.is_liked(&t.id) { "♥" } else { "♡" }).small())
+                    .clicked()
+                {
+                    self.toggle_like(t);
+                }
             });
             ui.separator();
-            match self.st.tab {
-                Tab::Results => self.results_view(ui),
-                Tab::Queue => self.queue_view(ui),
-                Tab::Library => self.library_view(ui),
-            }
         });
     }
 
@@ -484,12 +483,11 @@ impl SenquaApp {
             );
             self.st.search_focused = r.has_focus();
             submit |= r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            if ui.button("Search").clicked() {
+            if ui.add(Button::new("Search").fill(theme::ACCENT)).clicked() {
                 submit = true;
             }
             if self.st.searching {
                 ui.spinner();
-                ui.weak("searching…");
             }
         });
         if submit {
@@ -497,164 +495,285 @@ impl SenquaApp {
         }
     }
 
-    fn results_view(&mut self, ui: &mut egui::Ui) {
-        let results = self.st.results.clone();
-        let searching = self.st.searching;
-        let last = self.st.last_query.clone();
-        if results.is_empty() {
-            if searching {
-                ui.weak("Searching…");
-            } else if last.is_empty() {
-                ui.weak("Search for something to get started.");
-            } else {
-                ui.weak("No results.");
-            }
-            return;
-        }
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            for (i, t) in results.iter().enumerate() {
-                ui.push_id(i, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.strong(&t.title);
-                            ui.weak(format!(
-                                "{} · {}",
-                                t.uploader,
-                                state::fmt_time(t.seconds)
-                            ));
-                        });
-                        if ui.add(egui::Button::new("Play").small()).clicked() {
-                            self.play_track(t);
-                        }
-                        if ui.add(egui::Button::new("+ Queue").small()).clicked() {
-                            self.add_to_queue(t);
-                        }
-                    });
-                    ui.separator();
+    // ------------------------------------------------------------ widgets
+
+    /// A row of cover cards in a horizontal scroll area.
+    fn card_row(&mut self, ui: &mut egui::Ui, salt: (&str, &[Track])) {
+        let items: Vec<Track> = salt.1.to_vec();
+        ScrollArea::horizontal()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for (i, t) in items.iter().enumerate() {
+                        self.cover_card(ui, (salt.0, t.id.as_str(), ""), t);
+                    }
                 });
+            });
+    }
+
+    /// One cover card: art, title, uploader, actions.
+    fn cover_card(&mut self, ui: &mut egui::Ui, salt: (&str, &str, &str), t: &Track) {
+        ui.push_id(salt, |ui| {
+            ui.vertical(|ui| {
+                self.thumb(ui, &t.id, CARD);
+                ui.add_sized(
+                    [CARD, 18.0],
+                    Label::new(RichText::new(&t.title).size(13.5).strong()).truncate(),
+                );
+                ui.add_sized(
+                    [CARD, 16.0],
+                    Label::new(RichText::new(&t.uploader).size(12.0).weak()).truncate(),
+                );
+                ui.horizontal(|ui| {
+                    if ui.add(Button::new("▶").small()).clicked() {
+                        self.play_track(t);
+                    }
+                    if ui.add(Button::new("+").small()).clicked() {
+                        self.add_to_queue(t);
+                    }
+                });
+            });
+            ui.add_space(2.0);
+        });
+    }
+
+    /// Cover art thumbnail (cached texture) or a charcoal placeholder box.
+    fn thumb(&mut self, ui: &mut egui::Ui, id: &str, size: f32) {
+        let tex = self.art.get(id).cloned();
+        match tex {
+            Some(tex) => {
+                ui.add(
+                    Image::new(&tex)
+                        .max_size(Vec2::splat(size))
+                        .corner_radius(8),
+                );
+            }
+            None => {
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+                ui.painter().rect_filled(rect, 8, theme::CARD_BG);
+                ui.painter().text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    "♪",
+                    FontId::proportional(size * 0.42),
+                    ui.visuals().weak_text_color(),
+                );
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ playbar
+
+    /// Bottom play bar: cover + info + like | transport + seek | modes + volume.
+    pub fn playbar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::bottom("playbar")
+            .exact_size(96.0)
+            .show(ui, |ui| {
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    self.playbar_left(ui);
+                    ui.separator();
+                    self.playbar_middle(ui);
+                    ui.separator();
+                    self.playbar_right(ui);
+                });
+            });
+    }
+
+    fn playbar_left(&mut self, ui: &mut egui::Ui) {
+        let cur = self.p.queue.get(self.p.cur).cloned();
+        let Some(t) = cur else {
+            self.thumb(ui, "", 56.0);
+            ui.weak("Nothing playing");
+            return;
+        };
+        self.thumb(ui, &t.id, 56.0);
+        ui.vertical(|ui| {
+            ui.strong(RichText::new(&t.title).size(14.5));
+            ui.weak(&t.uploader);
+            let mut s = if self.p.playing && self.p.paused {
+                "paused".to_string()
+            } else if self.p.playing {
+                String::new()
+            } else {
+                "stopped".to_string()
+            };
+            match self.p.repeat {
+                1 => s.push_str(" · repeat one"),
+                2 => s.push_str(" · repeat all"),
+                _ => {}
+            }
+            if self.p.shuffle {
+                s.push_str(" · shuffle");
+            }
+            if !self.p.status.is_empty() {
+                if !s.is_empty() {
+                    s.push_str(" · ");
+                }
+                s.push_str(&self.p.status);
+            }
+            if !s.is_empty() {
+                ui.weak(RichText::new(s).size(11.5));
+            }
+        });
+        let liked = self.lib.is_liked(&t.id);
+        if ui
+            .add(Button::new(if liked { "♥" } else { "♡" }).small())
+            .clicked()
+        {
+            self.toggle_like(&t);
+        }
+    }
+
+    fn playbar_middle(&mut self, ui: &mut egui::Ui) {
+        let (elapsed, dur) = {
+            let e = state::elapsed_s(&self.p, Instant::now());
+            let d = self
+                .p
+                .queue
+                .get(self.p.cur)
+                .map(|t| t.seconds)
+                .unwrap_or(0);
+            (e as f64, d as f64)
+        };
+        ui.vertical(|ui| {
+            // Transport row with the big circular accent play button.
+            ui.horizontal(|ui| {
+                if ui.add(Button::new("⏮").small()).clicked() {
+                    self.skip_prev();
+                }
+                let playing = self.p.playing;
+                let paused = self.p.paused;
+                let label = if playing && !paused { "⏸" } else { "▶" };
+                let r = ui.add(
+                    Button::new(RichText::new(label).size(19.0))
+                        .fill(theme::ACCENT)
+                        .corner_radius(CornerRadius::same(21))
+                        .min_size(Vec2::splat(42.0)),
+                );
+                if r.clicked() && playing {
+                    self.toggle_pause();
+                }
+                if ui.add(Button::new("⏭").small()).clicked() {
+                    self.skip_next();
+                }
+                let shown = self.st.seek_drag.unwrap_or(elapsed).round() as u64;
+                ui.weak(format!(
+                    "{} / {}",
+                    state::fmt_time(shown),
+                    state::fmt_time(dur.round() as u64)
+                ));
+            });
+            // Seek slider: preview while dragging, apply on release.
+            let mut v = self.st.seek_drag.unwrap_or(elapsed);
+            let r = ui.add(
+                Slider::new(&mut v, 0.0..=dur.max(1.0))
+                    .show_value(false)
+                    .text(""),
+            );
+            if r.changed() {
+                self.st.seek_drag = Some(v);
+            }
+            let release = r.drag_stopped()
+                || (self.st.seek_drag.is_some()
+                    && !r.dragged()
+                    && !r.is_pointer_button_down_on());
+            if release {
+                if let Some(d) = self.st.seek_drag.take() {
+                    self.seek_to(d);
+                }
             }
         });
     }
 
-    fn queue_view(&mut self, ui: &mut egui::Ui) {
-        let queue = self.p.queue.clone();
-        let (cur, playing) = (self.p.cur, self.p.playing);
-        if queue.is_empty() {
-            ui.weak("Queue is empty — add tracks from Results or your Library.");
-            return;
-        }
-        ui.horizontal(|ui| {
-            if ui.add(egui::Button::new("Clear queue").small()).clicked() {
-                self.clear_queue();
-            }
-            ui.weak(format!("{} tracks", queue.len()));
-        });
-        ui.separator();
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            for (i, t) in queue.iter().enumerate() {
-                ui.push_id(i, |ui| {
-                    ui.horizontal(|ui| {
-                        let mark = if i == cur && playing {
-                            "▶ "
-                        } else if i == cur {
-                            "· "
-                        } else {
-                            "  "
-                        };
-                        ui.monospace(format!("{mark}{}", i + 1));
-                        ui.vertical(|ui| {
-                            ui.strong(&t.title);
-                            ui.weak(format!(
-                                "{} · {}",
-                                t.uploader,
-                                state::fmt_time(t.seconds)
-                            ));
-                        });
-                        if i == cur {
-                            ui.weak("now");
-                        } else if ui.add(egui::Button::new("Play").small()).clicked() {
-                            self.play_track(t);
-                        }
-                        if ui.add(egui::Button::new("↑").small()).clicked() {
-                            state::move_up(&mut self.p, i);
-                        }
-                        if ui.add(egui::Button::new("↓").small()).clicked() {
-                            state::move_down(&mut self.p, i);
-                        }
-                        if ui.add(egui::Button::new("✕").small()).clicked() {
-                            state::remove_at(&mut self.p, i, &self.tx_cmd);
-                        }
-                    });
-                    ui.separator();
-                });
-            }
+    fn playbar_right(&mut self, ui: &mut egui::Ui) {
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                let rep = match self.p.repeat {
+                    0 => "Repeat: off",
+                    1 => "Repeat: one",
+                    _ => "Repeat: all",
+                };
+                if ui
+                    .add(
+                        Button::new(RichText::new(rep).size(12.5))
+                            .fill(if self.p.repeat != 0 { theme::ACCENT } else { theme::CARD_BG })
+                            .small(),
+                    )
+                    .clicked()
+                {
+                    self.p.repeat = (self.p.repeat + 1) % 3;
+                }
+                let sh = if self.p.shuffle {
+                    "Shuffle: on"
+                } else {
+                    "Shuffle: off"
+                };
+                if ui
+                    .add(
+                        Button::new(RichText::new(sh).size(12.5))
+                            .fill(if self.p.shuffle { theme::ACCENT } else { theme::CARD_BG })
+                            .small(),
+                    )
+                    .clicked()
+                {
+                    self.p.shuffle = !self.p.shuffle;
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.weak("vol");
+                let mut v = self.st.vol_drag.unwrap_or(self.p.volume);
+                let r = ui.add_sized(
+                    [110.0, 18.0],
+                    Slider::new(&mut v, 0..=100).show_value(false).text(""),
+                );
+                if r.changed() {
+                    self.st.vol_drag = Some(v);
+                }
+                let release = r.drag_stopped()
+                    || (self.st.vol_drag.is_some()
+                        && !r.dragged()
+                        && !r.is_pointer_button_down_on());
+                if release {
+                    if let Some(nv) = self.st.vol_drag.take() {
+                        self.set_volume(nv);
+                    }
+                }
+                ui.weak(format!("{}%", self.p.volume));
+            });
         });
     }
 
     pub fn clear_queue(&mut self) {
         state::clear_queue(&mut self.p, &self.tx_cmd);
     }
+}
 
-    fn library_view(&mut self, ui: &mut egui::Ui) {
-        let likes = self.lib.likes.clone();
-        let history = self.lib.history.clone();
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.strong("Liked tracks");
-            if likes.is_empty() {
-                ui.weak("Nothing liked yet — use ♡ Like in the play bar.");
-            } else {
-                for (i, t) in likes.iter().enumerate() {
-                    ui.push_id(("like", i), |ui| {
-                        ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.strong(&t.title);
-                                ui.weak(format!(
-                                    "{} · {}",
-                                    t.uploader,
-                                    state::fmt_time(t.seconds)
-                                ));
-                            });
-                            if ui.add(egui::Button::new("Play").small()).clicked() {
-                                self.play_track(t);
-                            }
-                            if ui.add(egui::Button::new("+ Queue").small()).clicked() {
-                                self.add_to_queue(t);
-                            }
-                            if ui.add(egui::Button::new("Unlike").small()).clicked() {
-                                self.toggle_like(t);
-                            }
-                        });
-                        ui.separator();
-                    });
-                }
-            }
-            ui.add_space(8.0);
-            ui.strong("Recently played");
-            if history.is_empty() {
-                ui.weak("Nothing played yet.");
-            } else {
-                for (i, t) in history.iter().enumerate() {
-                    ui.push_id(("hist", i), |ui| {
-                        ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.strong(&t.title);
-                                ui.weak(format!(
-                                    "{} · {}",
-                                    t.uploader,
-                                    state::fmt_time(t.seconds)
-                                ));
-                            });
-                            if ui.add(egui::Button::new("Play").small()).clicked() {
-                                self.play_track(t);
-                            }
-                            if ui.add(egui::Button::new("+ Queue").small()).clicked() {
-                                self.add_to_queue(t);
-                            }
-                        });
-                        ui.separator();
-                    });
-                }
-            }
-        });
+/// Truncates for display in tight rows.
+fn truncate(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        return s.to_string();
+    }
+    let cut: String = s.chars().take(max_chars.saturating_sub(1)).collect();
+    format!("{cut}…")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncate_adds_an_ellipsis() {
+        assert_eq!(truncate("hi", 10), "hi");
+        assert_eq!(truncate("abcdefghijk", 10), "abcdefghi…");
+        assert_eq!(truncate("üüüüüüüüüü", 5), "üüüü…");
+    }
+
+    #[test]
+    fn ui_state_defaults_to_home() {
+        let st = UiState::default();
+        assert_eq!(st.tab, Tab::Home);
+        assert!(!st.searching);
+        assert_eq!(st.seek_drag, None);
     }
 }
