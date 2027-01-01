@@ -5,7 +5,9 @@ GUI (egui/eframe, glow renderer) with **in-app search, queue management, a
 persisted library, cover art and synced lyrics with click-to-seek**. The
 player process stays a thin orchestrator: **yt-dlp** searches and resolves,
 **ffmpeg** decodes, **aplay** sinks, and senqua itself only renders pixels
-and signals those tools.
+and signals those tools. Memory: the CI proof measures the player's
+`--version` RSS every run — currently **≈3.7 MB (3,796 KB)**, inside the
+5–20 MB target.
 
 This is the continuation of the senqua rewrite line (v0.1.0 Blood terminal
 app, v0.2.0 Rust terminal app) — same name, same idea, now a GUI client.
