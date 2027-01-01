@@ -35,7 +35,7 @@ src/main.blood     entry: argv, capability provide block
 src/state.blood    Track / Ctl / Player, pure queue + time logic (tested)
 src/search.blood   yt-dlp flat search -> tracks (tested)
 src/stream.blood   the three doors + pipeline lifecycle (tested)
-src/ui.blood       TUI drawing and key handling
+src/uiv.blood       TUI drawing and key handling
 src/app.blood      task wiring: watcher owns pipelines, foreground owns terminal
 ```
 

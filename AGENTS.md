@@ -26,7 +26,7 @@ Rules for AI agents (and humans) changing this repository. The language is
 | `src/state.blood` | `Track`/`Ctl`/`Player`, pure logic — **no services** |
 | `src/search.blood` | yt-dlp flat search → `state.Track`s |
 | `src/stream.blood` | three anonymous doors; `setsid` + pidfile pipeline lifecycle |
-| `src/ui.blood` | TUI draw + keys; mutates `Player`, sends `Ctl` |
+| `src/uiv.blood` | TUI draw + keys; mutates `Player`, sends `Ctl` |
 | `src/app.blood` | `scope`/`fork` wiring: watcher owns pipelines |
 
 ## Architecture invariants

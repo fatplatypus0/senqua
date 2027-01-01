@@ -28,9 +28,9 @@ pub fn run_app(query: str) -> u8
         let watcher = fork { watcher_loop(ctl_ch, ui_sink) }
         let code = tui.run(
             mut rt, mut p, config, wake, ui_ch,
-            { mut s, mut v => ui.draw(s, mut v) },
-            { mut s, move m => ui.on_msg(mut s, m, ctl_sink) },
-            { mut s, ev, _ => ui.on_key(mut s, ev, ctl_sink) },
+            { mut s, mut v => uiv.draw(s, mut v) },
+            { mut s, move m => uiv.on_msg(mut s, m, ctl_sink) },
+            { mut s, ev, _ => uiv.on_key(mut s, ev, ctl_sink) },
         )
         let dir = stream.run_dir()
         stream.stop(dir)
