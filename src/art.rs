@@ -73,7 +73,7 @@ mod tests {
             .write_to(&mut buf, image::ImageFormat::Png)
             .expect("png encode");
         let img = decode(buf.get_ref()).expect("decode");
-        assert_eq!(img.size(), [4, 3]);
+        assert_eq!(img.resolution(), [4, 3]);
         assert_eq!(decode(b"not an image"), None);
     }
 }
