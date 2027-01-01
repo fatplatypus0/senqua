@@ -2,7 +2,7 @@ namespace senqua
 
 /// senqua: a super-light anonymous YouTube Music player. Optional first argument:
 /// search terms to load at startup.
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     let argv = std.os.args()
     let query = ""
     if argv.len() > 0 {
@@ -19,7 +19,6 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     }
     try {
         provide {
-            std.sys.Host,
             std.os.Libc,
             std.os.ExitCleanup,
             terminal.HostSys,
