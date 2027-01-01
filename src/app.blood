@@ -76,7 +76,7 @@ priv fn watcher_loop(rx: std.sync.Channel<state.Ctl>, sink: std.sync.Sink<state.
 priv fn run_one(c: state.Ctl, sink: std.sync.Sink<state.Msg>, dir: str) needs { std.sys.Process, http.Client } {
     stream.stop(dir)
     let url = try { stream.resolve(c.id)? } catch {
-        std.sys.IoError { .. } | std.sys.Nonzero { .. } | std.json.Bad { .. } | http.ClientError.Request { .. } | http.ClientError.Response { .. } | http.InvalidHeader { .. } => "",
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } | std.json.Bad { .. } => "",
     }
     if url == "" {
         let _ = std.sync.Sink.send<state.Msg>(sink, .Failed(c.gen))

@@ -120,7 +120,7 @@ priv fn ytdlp_once(argv: Vec<str>) -> str needs { std.sys.Process } fails { std.
 /// "" means every door refused.
 pub fn resolve(video_id: str) -> str needs { http.Client, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
     let u1 = try { innertube_url(video_id)? } catch {
-        http.ClientError.Request { .. } | http.ClientError.Response { .. } | http.InvalidHeader { .. } | std.json.Bad { .. } => "",
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } | http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken | std.json.Bad { .. } => "",
     }
     if u1 != "" { return u1 }
     let u2 = try { ytdlp_url(video_id, true)? } catch {

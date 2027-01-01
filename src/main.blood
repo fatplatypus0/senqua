@@ -17,22 +17,15 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         }
         query = a
     }
-    try {
-        provide {
-            std.os.Libc,
-            std.os.ExitCleanup,
-            terminal.HostSys,
-            terminal.TermWakeCtlSys,
-            tls.awslc.Sys,
-            tls.awslc.Live,
-            http.Client.Host,
-        } {
-            app.run_app(query)?
-        }
-    } catch {
-        _ => {
-            std.sys.Stdio.eprintln("senqua: run failed")
-            1
-        }
+    provide {
+        std.os.Libc,
+        std.os.ExitCleanup,
+        terminal.HostSys,
+        terminal.TermWakeCtlSys,
+        tls.awslc.Sys,
+        tls.awslc.Live,
+        http.Client.Host,
+    } {
+        app.run_app(query)
     }
 }
