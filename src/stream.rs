@@ -82,14 +82,8 @@ fn player_post(agent: &ureq::Agent, body: &str, visitor: Option<&str>) -> Option
     if let Some(v) = visitor {
         req = req.set("X-Goog-Visitor-Id", v);
     }
-    let resp = match req.send_string(body) {
-        Ok(r) => r,
-        Err(_) => return None,
-    };
-    match resp.into_json::<PlayerResp>() {
-        Ok(v) => Some(v),
-        Err(_) => None,
-    }
+    let resp = req.send_string(body).ok()?;
+    resp.into_json::<PlayerResp>().ok()
 }
 
 /// Highest-bitrate audio-only url from `adaptiveFormats`; `None` when the
