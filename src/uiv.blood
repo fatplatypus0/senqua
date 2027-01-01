@@ -47,7 +47,7 @@ priv fn status_line(p: state.Player) -> str {
 
 /// Watcher notifications: a generation-matched end advances the queue; anything
 /// stale is ignored.
-pub fn on_msg(mut p: state.Player, m: state.Msg, send: std.sync.Sink<state.Ctl>) -> tui.Action needs { std.sys.Env, std.sys.Clock } {
+pub fn on_msg(mut p: state.Player, m: state.Msg, send: std.sync.Sink<state.Ctl>) -> tui.Action needs { std.sys.Clock } {
     match m {
         .TrackEnded(g) => {
             if g == p.gen && p.playing {
@@ -155,7 +155,7 @@ priv fn seek_fwd(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { st
     seek_to(mut p, send, pos)
 }
 
-priv fn seek_to(mut p: state.Player, send: std.sync.Sink<state.Ctl>, pos_s: u64) needs { std.sys.Env, std.sys.Clock } {
+priv fn seek_to(mut p: state.Player, send: std.sync.Sink<state.Ctl>, pos_s: u64) needs { std.sys.Clock } {
     state.bump_gen(mut p)
     p.pos_s = pos_s
     p.base_ns = std.sys.Clock.now()
@@ -176,7 +176,7 @@ priv fn vol_down(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { st
 
 /// Volume is an ffmpeg filter, so it applies on the next (re)start; restart at
 /// the current position keeps the gap to one short buffer refill.
-priv fn restart_at_elapsed(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+priv fn restart_at_elapsed(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Clock } {
     if !p.playing { return }
     let pos = state.elapsed_s(p, std.sys.Clock.now())
     state.bump_gen(mut p)
@@ -209,7 +209,7 @@ priv fn play_sel(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { st
 }
 
 /// Starts (or restarts) the current track from zero: new generation, fresh clock base.
-priv fn start_current(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+priv fn start_current(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Clock } {
     state.bump_gen(mut p)
     p.playing = true
     p.paused = false

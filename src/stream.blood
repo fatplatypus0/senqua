@@ -42,7 +42,7 @@ priv fn ua() -> str {
 
 /// Door 1: our own innertube `player` POST as the anonymous VISIONOS client, after
 /// fetching a throwaway visitor id. No cookies ever; the id lives in memory only.
-pub fn innertube_url(video_id: str) -> str needs { http.Client } fails { http.ClientError, std.json.Bad, http.InvalidHeader } {
+pub fn innertube_url(video_id: str) -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader } {
     let vid = fetch_visitor()?
     let body = "{\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"1.02\",\"deviceModel\":\"RealityDevice17,1\",\"osName\":\"visionOS\",\"osVersion\":\"1.02\"}},\"videoId\":\"$video_id\",\"contentCheckOk\":true,\"racyCheckOk\":true}"
     let req = http.ClientRequest.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false").with_json_body(body).with_header("User-Agent", ua())?.with_header("X-YouTube-Client-Name", "101")?.with_header("X-YouTube-Client-Version", "1.02")?.with_header("X-Goog-Visitor-Id", vid)?
@@ -58,7 +58,7 @@ pub fn innertube_url(video_id: str) -> str needs { http.Client } fails { http.Cl
     pick_audio(resp)
 }
 
-priv fn fetch_visitor() -> str needs { http.Client } fails { http.ClientError, std.json.Bad, http.InvalidHeader } {
+priv fn fetch_visitor() -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader } {
     let body = "{\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"1.02\",\"deviceModel\":\"RealityDevice17,1\",\"osName\":\"visionOS\",\"osVersion\":\"1.02\"}}}"
     let req = http.ClientRequest.post("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false").with_json_body(body).with_header("User-Agent", ua())?.with_header("X-YouTube-Client-Name", "101")?.with_header("X-YouTube-Client-Version", "1.02")?
     let r = http.Client.execute(req)?.filter_status_ok()?.json<VisitorResp>()?
@@ -120,7 +120,7 @@ priv fn ytdlp_once(argv: Vec<str>) -> str needs { std.sys.Process } fails { std.
 /// "" means every door refused.
 pub fn resolve(video_id: str) -> str needs { http.Client, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
     let u1 = try { innertube_url(video_id)? } catch {
-        http.ClientError.Request { .. } | http.ClientError.Response { .. } | http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken | std.json.Bad { .. } => "",
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } | http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => "",
     }
     if u1 != "" { return u1 }
     let u2 = try { ytdlp_url(video_id, true)? } catch {
