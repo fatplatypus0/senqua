@@ -11,7 +11,6 @@
 //!
 //! One checker thread: checks at startup, every [`POLL_SECS`], or on demand;
 //! a dropped command channel ends it (and process exit would anyway).
-use std::io::Read;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
@@ -24,10 +23,9 @@ const LATEST_URL: &str = "https://api.github.com/repos/fatplatypus0/senqua/relea
 const POLL_SECS: u64 = 300;
 const DL_AGENT_SECS: u64 = 60;
 
-/// What the UI asks the checker to do.
+/// What the UI asks the checker to do. (Periodic checks happen on the
+/// thread's own timeout; only installs are commanded.)
 pub enum Cmd {
-    /// Check now.
-    Manual,
     /// Download, verify and install this release, then relaunch.
     Apply(Release),
 }
@@ -264,9 +262,6 @@ pub fn spawn(rx_cmd: Receiver<Cmd>, tx_evt: Sender<Event>) {
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                         // Silent periodic check: only successes surface.
-                        let _ = check(&a);
-                    }
-                    Ok(Cmd::Manual) => {
                         let _ = check(&a);
                     }
                     Ok(Cmd::Apply(rel)) => {
