@@ -88,4 +88,8 @@ jobs:
           echo "binary: $BIN"
           test -n "$BIN"
           /usr/bin/time -v "$BIN" --version 2>&1 | tee /tmp/step.out | grep -Ei 'senqua|Maximum resident|Elapsed' || true
-          grep -Ei 'Maximum resident' /tmp/step.out | sed -E 's/.*: ([0-9]+).*/RSS_KB=\1/'
+          RSS="$(grep -Ei 'Maximum resident' /tmp/step.out | sed -E 's/.*: ([0-9]+).*/\1/')"
+          if [ -n "$RSS" ]; then
+            echo "RSS_KB=$RSS"
+            echo "::notice::senqua RSS: ${RSS} KB ($(( RSS / 1024 )) MB) — target 5120–20480 KB"
+          fi
