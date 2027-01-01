@@ -6,6 +6,17 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  # Log blob hosts are unreachable from some sandboxes, so every step routes
+  # its failure output into ::error:: annotations (readable via the checks API).
+  FAILNOTES: |
+    out="$(cat /tmp/step.out 2>/dev/null || true)"
+    if [ -n "$out" ]; then
+      printf '%s\n' "$out" | tail -20 | while IFS= read -r l; do
+        printf '::error::%s\n' "${l:0:600}"
+      done
+    fi
+
 jobs:
   blood:
     runs-on: ubuntu-latest
@@ -24,19 +35,49 @@ jobs:
           python3 -m pip install --break-system-packages yt-dlp
 
       - name: Lock packages
-        run: blood pkg lock
+        run: |
+          set +e
+          blood pkg lock > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
 
       - name: Check
-        run: blood check .
+        run: |
+          set +e
+          blood check . > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
 
       - name: Test
-        run: blood test .
+        run: |
+          set +e
+          blood test . > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
 
       - name: Lint
-        run: blood lint .
+        run: |
+          set +e
+          blood lint . > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
 
       - name: Build
-        run: blood build .
+        run: |
+          set +e
+          blood build . > /tmp/step.out 2>&1
+          rc=$?
+          cat /tmp/step.out
+          eval "$FAILNOTES"
+          exit $rc
 
       - name: Memory proof
         run: |
@@ -46,5 +87,5 @@ jobs:
           fi
           echo "binary: $BIN"
           test -n "$BIN"
-          /usr/bin/time -v "$BIN" --version 2>&1 | grep -Ei 'senqua|Maximum resident|Elapsed' || true
-          /usr/bin/time -v "$BIN" --version 2>&1 | grep -Ei 'Maximum resident' | sed -E 's/.*: ([0-9]+).*/RSS_KB=\1/'
+          /usr/bin/time -v "$BIN" --version 2>&1 | tee /tmp/step.out | grep -Ei 'senqua|Maximum resident|Elapsed' || true
+          grep -Ei 'Maximum resident' /tmp/step.out | sed -E 's/.*: ([0-9]+).*/RSS_KB=\1/'
