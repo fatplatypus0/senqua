@@ -1,7 +1,7 @@
 //! senqua's visual theme: dark charcoal surfaces, crimson accent, rounded
 //! pills and cover cards — the limusic-inspired look. All egui APIs here are
 //! verified from `emilk/egui` tag 0.38.1 (see port/README.md).
-use eframe::egui::{self, Button, Color32, CornerRadius, Response, RichText, Ui, Vec2};
+use eframe::egui::{Button, Color32, CornerRadius, Response, RichText, Ui, Vec2};
 
 /// Crimson accent (the brand red, shared with the app icon).
 pub const ACCENT: Color32 = Color32::from_rgb(0xc5, 0x1f, 0x30);

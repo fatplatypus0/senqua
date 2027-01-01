@@ -567,7 +567,7 @@ impl SenquaApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    for (i, t) in items.iter().enumerate() {
+                    for t in &items {
                         self.cover_card(ui, (salt.0, t.id.as_str(), ""), t);
                     }
                 });
