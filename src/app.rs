@@ -8,6 +8,7 @@ use std::time::Duration;
 use eframe::egui;
 
 use crate::art;
+use crate::fonts;
 use crate::library;
 use crate::net;
 use crate::state;
@@ -20,6 +21,7 @@ pub struct SenquaApp {
     pub st: UiState,
     pub lib: library::Library,
     pub art: art::TextureCache,
+    pub big: art::BigCover,
     pub tx_cmd: Sender<watcher::Cmd>,
     pub rx_msg: Receiver<watcher::Msg>,
     pub tx_net: Sender<net::Job>,
@@ -32,7 +34,8 @@ pub struct SenquaApp {
 
 impl SenquaApp {
     pub fn new(cc: &eframe::CreationContext<'_>, query: &str) -> Self {
-        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        fonts::install(&cc.egui_ctx);
+        fonts::apply_visuals(&cc.egui_ctx);
         let agent = ureq::AgentBuilder::new()
             .timeout_read(Duration::from_secs(15))
             .timeout_write(Duration::from_secs(15))
@@ -64,7 +67,8 @@ impl SenquaApp {
             p: state::Player::new(),
             st: UiState::default(),
             lib,
-            art: art::TextureCache::new(12),
+            art: art::TextureCache::new(24),
+            big: art::BigCover::new(),
             tx_cmd,
             rx_msg,
             tx_net: tx_job,
@@ -77,6 +81,10 @@ impl SenquaApp {
         if !query.trim().is_empty() {
             app.st.search = query.trim().to_string();
             app.do_search();
+        } else {
+            // The home feed starts alive: Top picks from a default search,
+            // exactly how limusic greets with content (home.rs fetch(None)).
+            app.feed_search("top music hits");
         }
         app
     }
@@ -146,7 +154,10 @@ impl SenquaApp {
                             uploader: t.uploader.clone(),
                             seconds: t.seconds,
                         });
-                        let _ = self.tx_net.send(net::Job::Cover { id: t.id.clone() });
+                        let _ = self.tx_net.send(net::Job::Cover {
+                            id: t.id.clone(),
+                            big: false,
+                        });
                     }
                 }
             }
@@ -155,7 +166,11 @@ impl SenquaApp {
         while let Ok(u) = self.rx_net.try_recv() {
             match u {
                 net::Update::Results { query, result } => {
-                    if query == self.st.last_query {
+                    let artist_q = self.st.artist_query.clone();
+                    if !artist_q.is_empty() && query == artist_q {
+                        self.st.artist_loading = false;
+                        self.st.artist_results = result.unwrap_or_default();
+                    } else if query == self.st.last_query {
                         self.st.searching = false;
                         match result {
                             Ok(ts) => {
@@ -186,9 +201,13 @@ impl SenquaApp {
                         self.st.lyric_scrolled = None;
                     }
                 }
-                net::Update::Cover { id, image } => {
+                net::Update::Cover { id, big, image } => {
                     if let Some(img) = image {
-                        self.art.put(ctx, &id, img);
+                        if big {
+                            self.big.put(ctx, &id, img);
+                        } else {
+                            self.art.put(ctx, &id, img);
+                        }
                     }
                 }
             }
@@ -197,6 +216,11 @@ impl SenquaApp {
 
     /// Global keyboard shortcuts (inactive while the search box is focused).
     fn shortcuts(&mut self, ui: &egui::Ui) {
+        let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        if esc && self.st.tab == crate::ui::Tab::Player {
+            self.st.tab = crate::ui::Tab::Home;
+            return;
+        }
         if self.st.search_focused {
             return;
         }
@@ -236,8 +260,11 @@ impl eframe::App for SenquaApp {
         self.poll(&ctx);
         self.shortcuts(ui);
         self.sidebar(ui);
-        self.playbar(ui);
-        self.lyrics_panel(ui);
+        self.topbar(ui);
+        if self.st.tab != crate::ui::Tab::Player {
+            self.playbar(ui);
+            self.lyrics_panel(ui);
+        }
         self.central_panel(ui);
     }
 }

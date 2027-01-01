@@ -19,6 +19,9 @@ for s in 32 64 128 256 512; do
     "$WORK/usr/share/icons/hicolor/${s}x${s}/apps/senqua.png"
 done
 install -Dm644 "$HERE/LICENSE" "$WORK/usr/share/doc/senqua/copyright"
+install -Dm644 "$HERE/assets/fonts/OFL-Oxanium.txt" "$WORK/usr/share/doc/senqua/OFL-Oxanium.txt"
+install -Dm644 "$HERE/assets/fonts/OFL-IBMPlexSans.txt" "$WORK/usr/share/doc/senqua/OFL-IBMPlexSans.txt"
+install -Dm644 "$HERE/assets/fonts/LICENSE-MaterialIcons.txt" "$WORK/usr/share/doc/senqua/LICENSE-MaterialIcons.txt"
 
 mkdir -p "$WORK/DEBIAN"
 cat > "$WORK/DEBIAN/control" <<EOF

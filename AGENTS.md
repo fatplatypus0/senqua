@@ -38,7 +38,8 @@ synced lyrics.
 | `src/art.rs` | thumbnail URL, image decode, texture cache |
 | `src/library.rs` | persisted likes/history (XDG data dir JSON) |
 | `src/ui.rs` | egui panels + actions (methods on `SenquaApp`), `UiState` |
-| `src/theme.rs` | colors (ACCENT/CARD_BG), pills/chips, greeting, mood chips |
+| `src/theme.rs` | limusic-derived tokens (palette/metrics/fonts/icons), nav/chip/card/gradient helpers |
+| `src/fonts.rs` | font registration (Oxanium/IBM Plex/Material Icons as named families), dark visuals |
 | `src/update.rs` | self-updater: GitHub Releases poll, checksum-verified download, pkexec/apt or in-place install |
 | `packaging/deb.sh` | builds the Debian package (binary + desktop entry + hicolor icons) |
 | `senqua.desktop` | the app-menu entry shipped in the .deb |
@@ -88,6 +89,22 @@ synced lyrics.
   `status()` is a plain `u16` check for LRCLIB's 200-or-404 contract.
 - serde: `Option<T>` fields default to `None` on missing keys — structure the
   innertube/yt-dlp/LRCLIB types so unknown shapes can never panic.
+
+## UI invariants (v0.6.0, limusic-derived)
+
+- Palette constants come from limusic's `theme.css` via oklch→sRGB;
+  `port/ui_sim.py` recomputes them and asserts equality — never hand-pick a
+  color without adding it there.
+- Icon glyphs are **Material Icons codepoints** (`\u{e0xx}`), not ligatures:
+  egui's rasterizer does no GSUB. Add new icons from
+  `font/MaterialIcons-Regular.codepoints` only.
+- Fonts are registered as named families (`oxanium-med`, `plex-semi`, …);
+  address weights with `theme::text(s, size, family, color)`, never `strong`
+  (no bold face is wired to egui's strong handling).
+- The karaoke word parser (`lyrics.rs::parse_words`) treats `<mm:ss.xx>` tags
+  as marking the words after them; keep `port/ui_sim.py::parse_words` in sync.
+- Panel order each frame: sidebar, topbar, (playbar + lyrics panel unless
+  Tab::Player), central. The player view hides the bottom/right panels.
 
 ## Self-update invariants
 

@@ -27,8 +27,9 @@ pub enum Job {
         uploader: String,
         seconds: u64,
     },
-    /// Cover art bytes for a video id.
-    Cover { id: String },
+    /// Cover art for a video id; `big` = the player's 720p cover,
+    /// otherwise the 320x180 card thumb.
+    Cover { id: String, big: bool },
 }
 
 /// Results from the net worker.
@@ -44,6 +45,7 @@ pub enum Update {
     },
     Cover {
         id: String,
+        big: bool,
         image: Option<egui::ColorImage>,
     },
 }
@@ -95,9 +97,19 @@ pub fn spawn(rx: Receiver<Job>, tx: Sender<Update>, agent: ureq::Agent) -> JoinH
                         lyrics: found,
                     });
                 }
-                Job::Cover { id } => {
-                    let image = http_get_bytes(&agent, &art::cover_url(&id)).and_then(|b| art::decode(&b));
-                    let _ = tx.send(Update::Cover { id, image });
+                Job::Cover { id, big } => {
+                    let image = if big {
+                        // 720p cover when YouTube has it; mqdefault fallback.
+                        match http_get_bytes(&agent, &art::big_url(&id)) {
+                            Some(b) => art::decode(&b).or_else(|| art::decode_thumb(&b)),
+                            None => http_get_bytes(&agent, &art::thumb_url(&id))
+                                .and_then(|b| art::decode_thumb(&b)),
+                        }
+                    } else {
+                        http_get_bytes(&agent, &art::thumb_url(&id))
+                            .and_then(|b| art::decode_thumb(&b))
+                    };
+                    let _ = tx.send(Update::Cover { id, image, big });
                 }
             }
         }

@@ -10,6 +10,7 @@ use std::process::ExitCode;
 
 mod app;
 mod art;
+mod fonts;
 mod library;
 mod lyrics;
 mod net;
