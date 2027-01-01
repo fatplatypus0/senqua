@@ -23,8 +23,6 @@ pub struct SenquaApp {
     pub rx_msg: Receiver<watcher::Msg>,
     pub tx_net: Sender<net::Job>,
     pub rx_net: Receiver<net::Update>,
-    pub watcher: std::thread::JoinHandle<()>,
-    pub net_worker: std::thread::JoinHandle<()>,
     pub lib_path: Option<PathBuf>,
 }
 
@@ -38,11 +36,13 @@ impl SenquaApp {
 
         let (tx_cmd, rx_cmd) = std::sync::mpsc::channel::<watcher::Cmd>();
         let (tx_msg, rx_msg) = std::sync::mpsc::channel::<watcher::Msg>();
-        let watcher = watcher::spawn(rx_cmd, tx_msg, agent.clone());
+        // Worker threads are governed purely by their channels: when the app
+        // (and its senders) drops, both exit; Drop below stops the pipeline.
+        watcher::spawn(rx_cmd, tx_msg, agent.clone());
 
         let (tx_job, rx_job) = std::sync::mpsc::channel::<net::Job>();
         let (tx_upd, rx_upd) = std::sync::mpsc::channel::<net::Update>();
-        let net_worker = net::spawn(rx_job, tx_upd, agent);
+        net::spawn(rx_job, tx_upd, agent);
 
         let lib_path = library::library_path();
         let lib = lib_path
@@ -59,8 +59,6 @@ impl SenquaApp {
             rx_msg,
             tx_net: tx_job,
             rx_net: rx_upd,
-            watcher,
-            net_worker,
             lib_path,
         };
         if !query.trim().is_empty() {

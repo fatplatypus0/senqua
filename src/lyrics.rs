@@ -38,11 +38,8 @@ pub fn parse_lrc(text: &str) -> Vec<LrcLine> {
         }
         let mut times: Vec<f64> = Vec::new();
         let mut at = 0usize;
-        loop {
-            let close = match line[at..].find(']') {
-                Some(rel) => at + rel,
-                None => break,
-            };
+        while let Some(rel) = line[at..].find(']') {
+            let close = at + rel;
             let tag = &line[at + 1..close];
             match parse_ts(tag) {
                 Some(t) => {
