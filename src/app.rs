@@ -1,6 +1,6 @@
 //! App wiring: one watcher thread owns every pipeline (resolve + ffmpeg | aplay),
 //! the foreground thread owns the terminal. The two talk over channels only.
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
