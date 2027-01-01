@@ -345,10 +345,10 @@ impl SenquaApp {
             .show(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if self.st.tab == Tab::Player || self.st.tab == Tab::Artist {
-                        if theme::icon_btn(ui, theme::I_CHEVRON_LEFT, 22.0, FG).clicked() {
-                            self.st.tab = Tab::Home;
-                        }
+                    if (self.st.tab == Tab::Player || self.st.tab == Tab::Artist)
+                        && theme::icon_btn(ui, theme::I_CHEVRON_LEFT, 22.0, FG).clicked()
+                    {
+                        self.st.tab = Tab::Home;
                     }
                     ui.add_space(ui.available_width() * 0.16);
                     let field_w = (ui.available_width() * 0.6).min(560.0);
