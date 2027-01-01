@@ -2,7 +2,6 @@ namespace ui
 
 /// Cell rendering and key handling. Keys mutate the player directly or hand a
 /// `Ctl` request to the watcher; nothing here blocks on network or processes.
-
 pub fn draw(p: state.Player, mut v: tui.View<state.Msg>) needs { std.sys.Clock } {
     v.col(tui.Box { padding: .all(1) }) { mut v =>
         v.text("senqua", .{ bold: true })

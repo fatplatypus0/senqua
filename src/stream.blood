@@ -2,7 +2,6 @@ namespace stream
 
 /// Streaming doors for one video, in the documented anonymous order, plus the
 /// ffmpeg | aplay pipeline lifecycle. Nothing here touches browser cookies.
-
 @derive(std.Json)
 priv struct VisitorResp {
     visitorId: Option<str>
