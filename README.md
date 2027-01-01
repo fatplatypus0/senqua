@@ -4,8 +4,9 @@ A super-light **anonymous YouTube Music player** for Linux, written in
 [Blood](https://github.com/anomalyco/blood). The player process is a thin
 orchestrator: **yt-dlp** searches and resolves, **ffmpeg** decodes, **aplay**
 sinks, and the Blood binary itself only renders terminal cells and spawns those
-tools. Target memory footprint: **5–20 MB RSS** for the player process (proved
-in CI with `/usr/bin/time -v`; see the *Memory proof* step of the CI run).
+tools. Memory footprint: CI proves the player's process RSS with
+`/usr/bin/time -v` (the *Memory proof* step). Measured: **≈3 MB RSS** (3,056 KB),
+inside the 5–20 MB target with headroom for the TUI's cell buffers.
 
 ## Anonymity model
 

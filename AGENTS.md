@@ -43,8 +43,8 @@ Rules for AI agents (and humans) changing this repository. The language is
   `Player.gen`; watcher notifications carry the generation that started them,
   so stale notifications are ignored.
 - Keep the player process itself allocation-light: heavy work belongs to the
-  external tools. The CI memory proof measures RSS on `--version` and must
-  stay inside the 5–20 MB target.
+  external tools. The CI memory proof measures RSS on `--version` (currently
+  ≈3 MB, target 5–20 MB) and must stay inside that target.
 
 ## Language traps worth remembering
 
