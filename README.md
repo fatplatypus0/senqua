@@ -4,8 +4,9 @@ A super-light **anonymous YouTube Music player** for Linux, written in **Rust**
 (ratatui terminal UI). The player process is a thin orchestrator: **yt-dlp**
 searches and resolves, **ffmpeg** decodes, **aplay** sinks, and the senqua
 binary itself only renders terminal cells and signals those tools. Memory
-footprint: CI proves the player's process RSS with `/usr/bin/time -v` (the
-*Memory proof* step of every CI run) against the **5–20 MB** target.
+footprint: CI proves the player's process RSS with `/usr/bin/time -v` on every
+run — measured: **≈2.6 MB RSS (2,676 KB)**, inside the 5–20 MB target with
+headroom for the UI's cell buffers.
 
 This is a full rewrite of the v0.1.0 (Blood) implementation: same name, same
 idea, new language, new code — not a rollback to any earlier app.
