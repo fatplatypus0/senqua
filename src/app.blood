@@ -35,6 +35,7 @@ pub fn run_app(query: str) -> u8
         let dir = stream.run_dir()
         stream.stop(dir)
         std.sync.Channel.close(ctl_ch)
+        std.sync.Sink.release(move ctl_sink)
         std.tasks.Task.join_ok(move watcher)
         status = code
     }
