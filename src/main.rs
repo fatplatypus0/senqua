@@ -16,9 +16,23 @@ mod net;
 mod search;
 mod state;
 mod stream;
+mod theme;
 mod ui;
 mod util;
 mod watcher;
+
+/// The embedded app icon (512×512 RGBA), used for the window icon and shipped
+/// in the .deb's hicolor set.
+fn app_icon() -> eframe::egui::IconData {
+    let bytes = include_bytes!("../assets/icons/512x512.png");
+    let img = image::load_from_memory(bytes).expect("embedded icon decodes");
+    let rgba = img.to_rgba8();
+    eframe::egui::IconData {
+        width: rgba.width(),
+        height: rgba.height(),
+        rgba: rgba.into_raw(),
+    }
+}
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -41,11 +55,13 @@ fn main() -> ExitCode {
             other => query = other.to_string(),
         }
     }
+    let icon = std::sync::Arc::new(app_icon());
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1180.0, 740.0])
-            .with_min_inner_size([900.0, 560.0])
-            .with_title("senqua"),
+            .with_min_inner_size([940.0, 560.0])
+            .with_title("senqua")
+            .with_icon(icon),
         renderer: eframe::Renderer::Glow,
         ..Default::default()
     };

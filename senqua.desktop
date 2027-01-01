@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=senqua
+GenericName=Music Player
+Comment=Anonymous YouTube Music client with lyrics
+Exec=/usr/bin/senqua
+Icon=senqua
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;
+Keywords=music;youtube;lyrics;player;anonymous;
+StartupWMClass=senqua

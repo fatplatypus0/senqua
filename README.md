@@ -2,10 +2,13 @@
 
 A super-light **anonymous YouTube Music client** for Linux — a real desktop
 GUI (egui/eframe, glow renderer) with **in-app search, queue management, a
-persisted library, cover art and synced lyrics with click-to-seek**. The
-player process stays a thin orchestrator: **yt-dlp** searches and resolves,
-**ffmpeg** decodes, **aplay** sinks, and senqua itself only renders pixels
-and signals those tools. Memory: the CI proof measures the player's
+persisted library, cover art and synced lyrics with click-to-seek**, styled
+after [limusic](https://github.com/SimoHypers/limusic): dark charcoal
+surfaces, crimson accent, left sidebar with nav pills, a greeting home screen
+with mood chips, cover-card rows, and a full play bar with a circular play
+button. The player process stays a thin orchestrator: **yt-dlp** searches and
+resolves, **ffmpeg** decodes, **aplay** sinks, and senqua itself only renders
+pixels and signals those tools. Memory: the CI proof measures the player's
 `--version` RSS every run — currently **≈3.7 MB (3,796 KB)**, inside the
 5–20 MB target.
 
@@ -18,12 +21,12 @@ sources (see `port/README.md` for the full provenance ledger).
 
 | Panel | What it does |
 |---|---|
-| **Search bar** | In-app YouTube Music search (top of the central panel, Enter or button) |
-| **Results** | Play now / add to queue for each hit |
-| **Queue** | Reorder (↑/↓), remove, clear; the playing track is marked |
-| **Library** | Liked tracks + recently played, persisted to `$XDG_DATA_HOME/senqua/library.json` (or `~/.local/share/senqua/`) |
+| **Sidebar** (left) | `senqua.` brand, Home / Search / Library nav pills, recently played mini-list |
+| **Home** | Time-of-day greeting, mood chips (Focus, Workout, Chill, … — tap to search), cover-card rows for recently played and your last search |
+| **Search** | In-app YouTube Music search; results as a cover-card grid |
+| **Library** | Liked tracks + recently played as art rows; persisted to `$XDG_DATA_HOME/senqua/library.json` (or `~/.local/share/senqua/`) |
 | **Lyrics** (right) | Synced lyrics from LRCLIB: the active line is highlighted and auto-centered; **click any line to seek there** (clicks count only on the text itself); plain lyrics as a fallback |
-| **Play bar** (bottom) | Cover art, title/uploader/status, prev/pause/next, seek slider (preview while dragging), volume slider, like, repeat (off → one → all), shuffle |
+| **Play bar** (bottom) | Cover art, title/uploader/status, transport with a circular accent play button, seek slider (preview while dragging), volume slider, like, repeat (off → one → all), shuffle |
 
 Keyboard: `Space` pause/resume · `n`/`b` next/prev · `h`/`l` seek ±10 s
 (inactive while you type in the search box).
@@ -66,25 +69,35 @@ Cover art comes from the standard YouTube thumbnail CDN
 All communication crosses channels; generation counters filter stale
 notifications from either worker.
 
-## Download a ready-built binary
+## Install as a real desktop app (.deb)
 
-Every CI run uploads a Linux x86-64 build as the `senqua-linux-x86_64` artifact
-([CI runs](https://github.com/fatplatypus0/senqua/actions/workflows/ci.yml) →
-Artifacts). Versioned releases land in
+Versioned releases land in
 [Releases](https://github.com/fatplatypus0/senqua/releases) automatically whenever
 the `version` in `Cargo.toml` changes and reaches `main` (each version is
 published once; existing tags are skipped):
 
 ```sh
-gh release download v0.3.0 -R fatplatypus0/senqua -p senqua-linux-x86_64
-chmod +x senqua-linux-x86_64
-./senqua-linux-x86_64          # opens the GUI (a desktop session is needed)
-./senqua-linux-x86_64 "adas sunset driver"   # pre-fills the first search
+gh release download v0.4.0 -R fatplatypus0/senqua -p "senqua_0.4.0_amd64.deb"
+sudo apt install ./senqua_0.4.0_amd64.deb
 ```
 
-The binary still needs the playback tools on your PATH: `yt-dlp` (with `deno`
-available), `ffmpeg`, and `aplay` (alsa-utils). For a desktop without working
-GPU/GL drivers, egui's glow renderer falls back to software GL via mesa.
+The package installs `/usr/bin/senqua`, an **app-menu entry** and the hicolor
+icon set — it looks like a full desktop app. `ffmpeg`/`alsa-utils` come in as
+dependencies; `yt-dlp` is recommended (install it if apt doesn't) and `deno`
+is suggested (yt-dlp uses it for nsig):
+
+```sh
+python3 -m pip install --break-system-packages yt-dlp   # if not already present
+senqua                              # from the menu, or:
+senqua "adas sunset driver"         # pre-fills the first search
+```
+
+Builds are pinned to **Ubuntu 24.04 runners** so the binary requires glibc
+2.39 (Ubuntu 24.04+/Debian 13+/Zorin 18) — never a newer glibc than your
+distro has. The raw `senqua-linux-x86_64` binary is also on every release for
+non-debian distros, and every CI run uploads both as artifacts. For a desktop
+without working GPU/GL drivers, egui's glow renderer falls back to software
+GL via mesa.
 
 ## Build from source
 

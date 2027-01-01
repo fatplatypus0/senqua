@@ -14,6 +14,8 @@ python3 port/state_sim.py    # player state machine (mirrors src/state.rs)
 python3 port/lyrics_sim.py   # LRC parsing, active line, title cleanup, record picking
 ```
 
+(The v0.4.0 UI round added no state-machine logic — same ports, still passing.)
+
 Both passed before the Rust code was compiled; `cargo test` must keep
 agreeing with them.
 
@@ -70,6 +72,23 @@ agreeing with them.
 | `image` crate 0.25.10 (latest 0.25.x); `load_from_memory`, `to_rgba8`, `DynamicImage::write_to` (round-trip test) | `image-rs/image` tags; stable 0.25 API |
 | ureq 2.12.1: `.get(url).set(h,v).timeout(d).call()`, `Request::query` line 382, `Response::{status, into_reader, into_string, into_json}` lines 149/284/456/532 | `algesten/ureq` tag `2.12.1`: `src/request.rs`, `src/response.rs` |
 | Playback engine (three anonymous doors, VISIONOS constants, visitor bootstrap via `responseContext.visitorData`, libc signalling, direct ffmpeg→aplay spawn) | carried over from v0.2.0 — see the v0.2.0 ledger rows in git history (`yt-dlp/yt-dlp` master `_base.py` lines 313-328 + 970-1023; `rust-lang/libc` `src/unix/mod.rs` kill line 1312) |
+
+## v0.4.0 additions (limusic-style UI, .deb, glibc pin)
+
+| Fact | Source |
+|---|---|
+| `ViewportBuilder::with_icon(impl Into<Arc<IconData>>)` line 440; `IconData { rgba, width, height }` (square, multiples of 4) lines 189-199 | `emilk/egui` tag `0.38.1` `crates/egui/src/viewport.rs` |
+| `egui::Panel::left/right/top/bottom(id_salt)` — 0.38 unified the panel API (no `TopBottomPanel`/`SidePanel`); confirmed by compiler error, then `Panel::left` line 253 / `right` 260 / `bottom` 277 of `containers/panel.rs` | `crates/egui/src/containers/panel.rs` |
+| `Button::{image, fill, min_size, corner_radius}` lines 102/156/217/224 (circular play button = `.fill(ACCENT).corner_radius(21).min_size(42)`) | `crates/egui/src/widgets/button.rs` |
+| `RichText::{size, heading, strong, weak, color}` lines 148/233/252/259/320 (defined in `widget_text.rs`) | `crates/egui/src/widget_text.rs` |
+| `Label::new(impl Into<WidgetText>)` line 35, `.truncate()` line 71 | `crates/egui/src/widgets/label.rs` |
+| `egui::Grid::new(id_salt)` line 378, `.num_columns(n)` 404, `.min_col_width(f32)` 427, `.spacing(Vec2)` 454, `.show(ui, ...)` 492; rows end with `ui.end_row()` (doc example lines 350-359) | `crates/egui/src/grid.rs` |
+| `ui.horizontal_wrapped` line 2626; `ui.weak`/`monospace`/`spinner`/`push_id` | `crates/egui/src/ui.rs` |
+| `Painter::text(pos, anchor: Align2, text, font_id, color)` lines 469-477; `Align2::CENTER_CENTER` line 167 | `crates/egui/src/painter.rs`, `crates/emath/src/align.rs` at `0.38.1` |
+| `Image::corner_radius(impl Into<CornerRadius>)` line 256 (rounded cover cards) | `crates/egui/src/widgets/image.rs` |
+| Build runners pinned to `ubuntu-24.04` (glibc 2.39) after a real breakage: a 2.43-glibc binary failed on a Zorin 18 (noble) system | user install log (`GLIBC_2.43' not found`) + GitHub runner images docs |
+| .deb layout: `/usr/bin/senqua`, `/usr/share/applications/senqua.desktop`, `/usr/share/icons/hicolor/{32,64,128,256,512}x{...}/apps/senqua.png`, `/usr/share/doc/senqua/copyright`, `DEBIAN/control` (Depends ffmpeg+alsa-utils, Recommends yt-dlp, Suggests deno); `dpkg-deb --build --root-owner-group` | Debian Policy menu/desktop-entry conventions; `dpkg-deb(1)` |
+| limusic UI reference (layout inspiration only — sidebar pills, greeting + mood chips, cover-card rows, bottom play bar): seen in its banner screenshot; no code copied (limusic is GPUI; senqua is egui, GPL-3.0 vs MIT) | `SimoHypers/limusic` README + banner (`assets/docs/limusic-github-image.png`) |
 
 ## Invariants kept from earlier versions
 

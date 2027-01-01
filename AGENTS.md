@@ -38,6 +38,10 @@ synced lyrics.
 | `src/art.rs` | thumbnail URL, image decode, texture cache |
 | `src/library.rs` | persisted likes/history (XDG data dir JSON) |
 | `src/ui.rs` | egui panels + actions (methods on `SenquaApp`), `UiState` |
+| `src/theme.rs` | colors (ACCENT/CARD_BG), pills/chips, greeting, mood chips |
+| `packaging/deb.sh` | builds the Debian package (binary + desktop entry + hicolor icons) |
+| `senqua.desktop` | the app-menu entry shipped in the .deb |
+| `assets/` | the app icon (512 px master + `assets/icons/` hicolor set) |
 | `src/app.rs` | struct, eframe `App::ui`, channel polling, shortcuts |
 | `src/watcher.rs` | the only thread that spawns/signals playback processes |
 | `port/` | mapping, provenance ledger, executable ports |
@@ -83,6 +87,16 @@ synced lyrics.
   `status()` is a plain `u16` check for LRCLIB's 200-or-404 contract.
 - serde: `Option<T>` fields default to `None` on missing keys — structure the
   innertube/yt-dlp/LRCLIB types so unknown shapes can never panic.
+
+## Packaging & compat
+
+- The .deb (built by `packaging/deb.sh` in CI) ships `/usr/bin/senqua`, the
+  desktop entry, and `assets/icons/` into `/usr/share/icons/hicolor/...`.
+- **Runners are pinned to ubuntu-24.04** (CI and Release) so binaries require
+  glibc 2.39 — matching Ubuntu 24.04+/Debian 13+/Zorin 18. Never build release
+  binaries on a newer runner: it embeds a newer glibc requirement and users
+  get `version 'GLIBC_2.xx' not found`.
+- Window icon comes from the embedded 512 px PNG (`with_icon`, `IconData`).
 
 ## Release flow
 
