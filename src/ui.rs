@@ -379,7 +379,7 @@ impl SenquaApp {
                 ui.label(theme::text(&theme::truncate(&t.uploader, 22), 11.0, theme::sans(), MUTED_FG));
             });
         })
-        .inner
+        .response
     }
 
     // ------------------------------------------------------------ top bar
