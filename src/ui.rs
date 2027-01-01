@@ -199,6 +199,7 @@ mod tests {
 
     fn player() -> Player {
         let mut p = Player::new();
+        p.status = String::new();
         p.queue = vec![Track {
             id: "a".into(),
             title: "A".into(),
