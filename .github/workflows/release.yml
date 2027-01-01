@@ -14,9 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: Swatinem/rust-cache@v2
+
       - name: Read version
         run: |
-          V="$(grep -oE 'version: "[^"]+"' package.blood | head -1 | cut -d'"' -f2)"
+          V="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
           echo "version: $V"
           test -n "$V"
           echo "VERSION=$V" >> "$GITHUB_ENV"
@@ -29,27 +31,15 @@ jobs:
           fi
           echo "SKIP=$SKIP" >> "$GITHUB_ENV"
 
-      - name: Set up Blood
-        if: env.SKIP != 'true'
-        uses: anomalyco/blood/.github/actions/setup-blood@dev
-        with:
-          version: 0.0.30
-
       - name: Test
         if: env.SKIP != 'true'
-        run: |
-          blood pkg lock
-          blood check .
-          blood test .
+        run: cargo test --release
 
       - name: Build
         if: env.SKIP != 'true'
         run: |
-          blood build .
-          BIN="$(find . -type f -name 'senqua*' -perm -u+x -not -path './.git/*' | head -1)"
-          echo "binary: $BIN"
-          test -n "$BIN"
-          cp "$BIN" senqua-linux-x86_64
+          cargo build --release
+          cp target/release/senqua senqua-linux-x86_64
           chmod +x senqua-linux-x86_64
           sha256sum senqua-linux-x86_64 > SHA256SUMS.txt
 
@@ -60,4 +50,4 @@ jobs:
         run: |
           gh release create "v$VERSION" senqua-linux-x86_64 SHA256SUMS.txt \
             --title "senqua v$VERSION" \
-            --notes "Anonymous YouTube Music terminal player (Blood). Requirements on your PATH: yt-dlp (with deno available), ffmpeg, aplay. See the README for keys and the anonymity model."
+            --notes "Anonymous YouTube Music terminal player (Rust + ratatui). Requirements on your PATH: yt-dlp (with deno available), ffmpeg, aplay (alsa-utils). See the README for keys and the anonymity model."

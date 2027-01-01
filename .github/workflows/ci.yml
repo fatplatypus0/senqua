@@ -12,93 +12,58 @@ env:
   FAILNOTES: |
     out="$(cat /tmp/step.out 2>/dev/null || true)"
     if [ -n "$out" ]; then
-      printf '%s\n' "$out" | tail -20 | while IFS= read -r l; do
+      printf '%s\n' "$out" | tail -25 | while IFS= read -r l; do
         printf '::error::%s\n' "${l:0:600}"
       done
     fi
 
 jobs:
-  blood:
+  rust:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Blood
-        uses: anomalyco/blood/.github/actions/setup-blood@dev
-        with:
-          version: 0.0.30
+      - uses: Swatinem/rust-cache@v2
 
-      - name: Install playback tools for tests
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg alsa-utils python3-pip python3-setuptools
-          python3 -m pip install --break-system-packages yt-dlp
-
-      - name: Lock packages
+      - name: Build
         run: |
           set +e
-          blood pkg lock > /tmp/step.out 2>&1
+          cargo build --release > /tmp/step.out 2>&1
           rc=$?
-          cat /tmp/step.out
-          eval "$FAILNOTES"
-          exit $rc
-
-      - name: Check
-        run: |
-          set +e
-          blood check . > /tmp/step.out 2>&1
-          rc=$?
-          cat /tmp/step.out
+          tail -40 /tmp/step.out
           eval "$FAILNOTES"
           exit $rc
 
       - name: Test
         run: |
           set +e
-          blood test . > /tmp/step.out 2>&1
+          cargo test --release > /tmp/step.out 2>&1
           rc=$?
-          cat /tmp/step.out
+          tail -40 /tmp/step.out
           eval "$FAILNOTES"
           exit $rc
 
-      - name: Lint
+      - name: Clippy
         run: |
           set +e
-          blood lint . > /tmp/step.out 2>&1
+          cargo clippy --all-targets -- -D warnings > /tmp/step.out 2>&1
           rc=$?
-          cat /tmp/step.out
-          eval "$FAILNOTES"
-          exit $rc
-
-      - name: Build
-        run: |
-          set +e
-          blood build . > /tmp/step.out 2>&1
-          rc=$?
-          cat /tmp/step.out
+          tail -40 /tmp/step.out
           eval "$FAILNOTES"
           exit $rc
 
       - name: Memory proof
         run: |
-          BIN="$(find . -type f -name 'senqua*' -perm -u+x -not -path './.git/*' | head -1)"
-          if [ -z "$BIN" ]; then
-            BIN="$(find . -type f -perm -u+x -not -path './.git/*' -not -path './.blood/*' | head -1)"
-          fi
-          echo "binary: $BIN"
-          test -n "$BIN"
-          /usr/bin/time -v "$BIN" --version 2>&1 | tee /tmp/step.out | grep -Ei 'senqua|Maximum resident|Elapsed' || true
+          /usr/bin/time -v target/release/senqua --version 2>&1 | tee /tmp/step.out | grep -Ei 'senqua|Maximum resident|Elapsed' || true
           RSS="$(grep -Ei 'Maximum resident' /tmp/step.out | sed -E 's/.*: ([0-9]+).*/\1/')"
           if [ -n "$RSS" ]; then
             echo "RSS_KB=$RSS"
             echo "::notice::senqua RSS: ${RSS} KB ($(( RSS / 1024 )) MB) — target 5120–20480 KB"
           fi
-          echo "BIN_PATH=$BIN" >> "$GITHUB_ENV"
 
       - name: Upload binary
-        if: env.BIN_PATH != ''
         uses: actions/upload-artifact@v4
         with:
           name: senqua-linux-x86_64
-          path: ${{ env.BIN_PATH }}
+          path: target/release/senqua
           if-no-files-found: error
