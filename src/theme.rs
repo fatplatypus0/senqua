@@ -230,6 +230,12 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
     format!("{cut}…")
 }
 
+/// Mood chips on the home screen; tapping one refeds the home search.
+pub const CHIPS: [&str; 10] = [
+    "Focus", "Workout", "Chill", "Party", "Romance", "Sleep", "Commute",
+    "Feel good", "Energy", "Unwind",
+];
+
 /// `c` at the given unmultiplied alpha (the accent washes, hero gradients).
 pub fn wash(c: Color32, alpha: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha)

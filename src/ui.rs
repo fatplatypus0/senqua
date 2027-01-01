@@ -8,7 +8,7 @@
 //! Actions are methods on `SenquaApp`.
 use std::time::Instant;
 
-use eframe::egui::{self, Align, Button, Color32, CornerRadius, FontId, Image, Key, Label, Rect, RichText, ScrollArea, Sense, Slider, Stroke, Vec2};
+use eframe::egui::{self, Align, Button, Color32, CornerRadius, FontId, Image, Key, Label, Rect, ScrollArea, Sense, Slider, Stroke, Vec2};
 
 use crate::app::SenquaApp;
 use crate::lyrics;
