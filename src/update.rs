@@ -269,10 +269,16 @@ pub fn spawn(rx_cmd: Receiver<Cmd>, tx_evt: Sender<Event>) {
                     Ok(Cmd::Manual) => {
                         let _ = check(&a);
                     }
-                    Ok(Cmd::Apply(rel)) => match apply(&a, &rel, &tx_evt) {
-                        Ok(()) => tx_evt.send(Event::Installed).ok(),
-                        Err(e) => tx_evt.send(Event::Failed(e)).ok(),
-                    },
+                    Ok(Cmd::Apply(rel)) => {
+                        match apply(&a, &rel, &tx_evt) {
+                            Ok(()) => {
+                                tx_evt.send(Event::Installed).ok();
+                            }
+                            Err(e) => {
+                                tx_evt.send(Event::Failed(e)).ok();
+                            }
+                        }
+                    }
                 }
             }
         })
