@@ -230,6 +230,20 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
     format!("{cut}…")
 }
 
+/// Time-of-day greeting for the home hero (UTC hour — a small honest
+/// approximation, mirrored by `port/ui_sim.py::greeting`).
+pub fn greeting() -> &'static str {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    match (now / 3600) % 24 {
+        5..=11 => "Good morning",
+        12..=17 => "Good afternoon",
+        _ => "Good evening",
+    }
+}
+
 /// Mood chips on the home screen; tapping one refeds the home search.
 pub const CHIPS: [&str; 10] = [
     "Focus", "Workout", "Chill", "Party", "Romance", "Sleep", "Commute",
