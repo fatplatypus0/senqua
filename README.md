@@ -54,6 +54,24 @@ src/app.blood      task wiring: watcher owns pipelines, foreground owns terminal
 | `r` | repeat: off → one → all |
 | `s` | shuffle on/off |
 
+## Download a ready-built binary
+
+Every CI run uploads a Linux x86-64 build as the `senqua-linux-x86_64` artifact
+([CI runs](https://github.com/fatplatypus0/senqua/actions/workflows/ci.yml) →
+Artifacts). Versioned releases land in
+[Releases](https://github.com/fatplatypus0/senqua/releases) automatically whenever
+the `version` in `package.blood` changes and reaches `main` (each version is
+published once; existing tags are skipped):
+
+```sh
+gh release download v0.1.0 -R fatplatypus0/senqua -p senqua-linux-x86_64
+chmod +x senqua-linux-x86_64
+./senqua-linux-x86_64 --version
+```
+
+The binary still needs the playback tools on your PATH: `yt-dlp` (with `deno`
+available), `ffmpeg`, and `aplay` (alsa-utils).
+
 ## Run
 
 You need `yt-dlp` (with `deno` available — yt-dlp runs YouTube's player JS for

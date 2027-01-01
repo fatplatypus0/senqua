@@ -17,6 +17,15 @@ Rules for AI agents (and humans) changing this repository. The language is
    `check` → `test` → `lint` → `build` → memory proof) arbitrate. Fix and
    re-push; never leave a red PR.
 
+## Release flow
+
+The `Release` workflow publishes a Linux x86-64 binary to GitHub Releases
+whenever the `version` in `package.blood` changes and reaches `main`. It builds,
+tests, computes a SHA256SUMS.txt, and creates the `v$VERSION` release — unless
+that tag already exists, in which case it skips. To cut a release: bump
+`version`, merge, wait for the workflow. Every CI run also uploads the binary as
+the `senqua-linux-x86_64` artifact.
+
 ## Files
 
 | File | Role |

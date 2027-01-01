@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        run: |
+          V="$(grep -oE 'version: "[^"]+"' package.blood | head -1 | cut -d'"' -f2)"
+          echo "version: $V"
+          test -n "$V"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Check for an existing release
+        run: |
+          SKIP="false"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
+            SKIP="true"
+          fi
+          echo "SKIP=$SKIP" >> "$GITHUB_ENV"
+
+      - name: Set up Blood
+        if: env.SKIP != 'true'
+        uses: anomalyco/blood/.github/actions/setup-blood@dev
+        with:
+          version: 0.0.30
+
+      - name: Test
+        if: env.SKIP != 'true'
+        run: |
+          blood pkg lock
+          blood check .
+          blood test .
+
+      - name: Build
+        if: env.SKIP != 'true'
+        run: |
+          blood build .
+          BIN="$(find . -type f -name 'senqua*' -perm -u+x -not -path './.git/*' | head -1)"
+          echo "binary: $BIN"
+          test -n "$BIN"
+          cp "$BIN" senqua-linux-x86_64
+          chmod +x senqua-linux-x86_64
+          sha256sum senqua-linux-x86_64 > SHA256SUMS.txt
+
+      - name: Publish release
+        if: env.SKIP != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v$VERSION" senqua-linux-x86_64 SHA256SUMS.txt \
+            --title "senqua v$VERSION" \
+            --notes "Anonymous YouTube Music terminal player (Blood). Requirements on your PATH: yt-dlp (with deno available), ffmpeg, aplay. See the README for keys and the anonymity model."
