@@ -1,0 +1,58 @@
+namespace search
+
+/// One flat playlist entry from `yt-dlp -j --flat-playlist`. Unknown fields are
+/// ignored by the typed codec; only the fields senqua draws are decoded.
+@derive(std.Json)
+priv struct Entry {
+    id: str
+    title: str
+    uploader: Option<str>
+    duration: Option<u64>
+}
+
+/// Search YouTube for up to `n` songs. Anonymous: yt-dlp with no cookies and no
+/// config file, one flat JSON line per hit.
+pub fn find(query: str, n: u64) -> Vec<state.Track> needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, std.Malformed } {
+    parse_lines(query_lines(query, n))
+}
+
+priv fn query_lines(query: str, n: u64) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let argv = ["yt-dlp", "--ignore-config", "--flat-playlist", "-j", "--no-playlist", "-I", "1:$n", "ytsearch$n:$query"]
+    let out = std.sys.Process.run(std.sys.argv_command(argv))?
+    out.stdout
+}
+
+priv fn parse_lines(text: str) -> Vec<state.Track> {
+    let out = Vec.new<state.Track>()
+    for line in text.split("\n") {
+        let t = line.trim()
+        if !t.is_empty() {
+            match (try std.json.decode<Entry>(t)) {
+                .Ok(e) => out.push(to_track(e)),
+                .Err(_) => (),
+            }
+        }
+    }
+    out
+}
+
+priv fn to_track(e: Entry) -> state.Track {
+    state.Track {
+        id: e.id,
+        title: e.title,
+        uploader: e.uploader ?? "",
+        seconds: e.duration ?? 0,
+    }
+}
+
+test "parses flat entries and skips junk lines" {
+    let text = "{\"id\":\"a1\",\"title\":\"Song One\",\"duration\":200,\"uploader\":\"U1\"}\nnot json\n{\"id\":\"a2\",\"title\":\"Song Two\"}\n\n"
+    let ts = parse_lines(text)
+    assert ts.len() == 2
+    assert ts[0].id == "a1"
+    assert ts[0].seconds == 200
+    assert ts[0].uploader == "U1"
+    assert ts[1].title == "Song Two"
+    assert ts[1].uploader == ""
+    assert ts[1].seconds == 0
+}

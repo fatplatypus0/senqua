@@ -1,0 +1,235 @@
+namespace ui
+
+/// Cell rendering and key handling. Keys mutate the player directly or hand a
+/// `Ctl` request to the watcher; nothing here blocks on network or processes.
+
+pub fn draw(p: state.Player, mut v: tui.View<state.Msg>) needs { std.sys.Clock } {
+    v.col(tui.Box { padding: .all(1) }) { mut v =>
+        v.text("senqua", .{ bold: true })
+        let line = status_line(p)
+        let pos = state.fmt_time(state.elapsed_s(p, std.sys.Clock.now()))
+        v.text("$line · vol ${p.volume}%", .{ dim: true })
+        if p.queue.len() == 0 {
+            v.text("queue is empty — run: senqua <search terms>", .{ dim: true })
+        } else {
+            let t = p.queue[p.cur]
+            let dur = state.fmt_time(t.seconds)
+            v.text("▶ ${t.title}", .{ bold: true })
+            v.text("  ${t.uploader} · $pos / $dur", .{ dim: true })
+            loop (i: u64 = 0) {
+                if i >= p.queue.len() { break }
+                draw_row(mut v, p, i)
+                continue(i + 1)
+            }
+        }
+        v.text("q quit · space pause · n next · b prev · j/k select · enter play · h/l seek ±10s · +/- volume · r repeat · s shuffle", .{ dim: true })
+    }
+}
+
+priv fn draw_row(mut v: tui.View<state.Msg>, p: state.Player, i: u64) {
+    let t = p.queue[i]
+    let mark = "  "
+    if i == p.cur && p.playing { mark = "▶ " }
+    else if i == p.sel { mark = "> " }
+    let dur = state.fmt_time(t.seconds)
+    v.text("$mark${t.title} — ${t.uploader} ($dur)", .{ dim: i != p.sel && i != p.cur })
+}
+
+priv fn status_line(p: state.Player) -> str {
+    let out = "stopped"
+    if p.playing && p.paused { out = "paused" }
+    else if p.playing { out = "playing" }
+    if p.repeat == 1 { out = "$out · repeat one" }
+    else if p.repeat == 2 { out = "$out · repeat all" }
+    if p.shuffle { out = "$out · shuffle" }
+    if p.status != "" { out = "$out · ${p.status}" }
+    out
+}
+
+/// Watcher notifications: a generation-matched end advances the queue; anything
+/// stale is ignored.
+pub fn on_msg(mut p: state.Player, m: state.Msg, send: std.sync.Sink<state.Ctl>) -> tui.Action needs { std.sys.Env, std.sys.Clock } {
+    match m {
+        .TrackEnded(g) => {
+            if g == p.gen && p.playing {
+                if p.repeat == 1 {
+                    state.bump_gen(mut p)
+                    p.pos_s = 0
+                    p.base_ns = std.sys.Clock.now()
+                    p.paused = false
+                    p.status = "repeat one"
+                    send_play(p, send)
+                    .Redraw
+                } else {
+                    let n = state.next_index(p)
+                    let stop = n == p.cur && p.repeat == 0 && !p.shuffle
+                    if stop {
+                        p.playing = false
+                        p.paused = false
+                        p.pos_s = 0
+                        p.base_ns = 0
+                        p.status = "queue ended"
+                        .Redraw
+                    } else {
+                        p.cur = n
+                        p.sel = n
+                        start_current(mut p, send)
+                        .Redraw
+                    }
+                }
+            } else { .None }
+        }
+        .Failed(g) => {
+            if g == p.gen {
+                p.playing = false
+                p.paused = false
+                p.pos_s = 0
+                p.base_ns = 0
+                p.status = "all doors refused this track"
+                .Redraw
+            } else { .None }
+        }
+    }
+}
+
+/// Terminal events that produced no widget message.
+pub fn on_key(mut p: state.Player, ev: terminal.Event, send: std.sync.Sink<state.Ctl>) -> tui.Action needs { std.sys.Env, std.sys.Process, std.sys.Clock } {
+    if tui.matches_chord(tui.chord('q', 0), ev) { return .Quit }
+    if tui.matches_chord(tui.chord(' ', 0), ev) { toggle_pause(mut p); return .Redraw }
+    if tui.matches_chord(tui.chord('n', 0), ev) { play_next(mut p, send); return .Redraw }
+    if tui.matches_chord(tui.chord('b', 0), ev) { play_prev(mut p, send); return .Redraw }
+    if tui.matches_chord(tui.chord('j', 0), ev) { sel_down(mut p); return .Redraw }
+    if tui.matches_chord(tui.chord('k', 0), ev) { sel_up(mut p); return .Redraw }
+    if tui.matches_chord(tui.chord('\r', 0), ev) { play_sel(mut p, send); return .Redraw }
+    if tui.matches_chord(tui.chord('h', 0), ev) { seek_back(mut p, send); return .Redraw }
+    if tui.matches_chord(tui.chord('l', 0), ev) { seek_fwd(mut p, send); return .Redraw }
+    if tui.matches_chord(tui.chord('+', 0), ev) { vol_up(mut p, send); return .Redraw }
+    if tui.matches_chord(tui.chord('=', 0), ev) { vol_up(mut p, send); return .Redraw }
+    if tui.matches_chord(tui.chord('-', 0), ev) { vol_down(mut p, send); return .Redraw }
+    if tui.matches_chord(tui.chord('r', 0), ev) { cycle_repeat(mut p); return .Redraw }
+    if tui.matches_chord(tui.chord('s', 0), ev) {
+        p.shuffle = !p.shuffle
+        return .Redraw
+    }
+    .None
+}
+
+priv fn sel_down(mut p: state.Player) {
+    let n = p.queue.len()
+    if n > 0 && p.sel + 1 < n { p.sel = p.sel + 1 }
+}
+
+priv fn sel_up(mut p: state.Player) {
+    if p.sel > 0 { p.sel = p.sel - 1 }
+}
+
+priv fn toggle_pause(mut p: state.Player) needs { std.sys.Env, std.sys.Process } {
+    if !p.playing { return }
+    let dir = stream.run_dir()
+    if p.paused {
+        stream.resume(dir)
+        p.paused = false
+        p.status = "resumed"
+    } else {
+        stream.pause(dir)
+        p.paused = true
+        p.status = "paused"
+    }
+}
+
+priv fn seek_back(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+    if !p.playing { return }
+    let e = state.elapsed_s(p, std.sys.Clock.now())
+    let pos = 0u64
+    if e > 10 { pos = e - 10 }
+    seek_to(mut p, send, pos)
+}
+
+priv fn seek_fwd(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+    if !p.playing { return }
+    let e = state.elapsed_s(p, std.sys.Clock.now())
+    let pos = e + 10
+    if p.cur < p.queue.len() {
+        let s = p.queue[p.cur].seconds
+        if s > 0 && pos > s { pos = s }
+    }
+    seek_to(mut p, send, pos)
+}
+
+priv fn seek_to(mut p: state.Player, send: std.sync.Sink<state.Ctl>, pos_s: u64) needs { std.sys.Env, std.sys.Clock } {
+    state.bump_gen(mut p)
+    p.pos_s = pos_s
+    p.base_ns = std.sys.Clock.now()
+    p.paused = false
+    p.status = "seeking"
+    send_play(p, send)
+}
+
+priv fn vol_up(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+    if p.volume <= 95 { p.volume = p.volume + 5 } else { p.volume = 100 }
+    restart_at_elapsed(mut p, send)
+}
+
+priv fn vol_down(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+    if p.volume >= 5 { p.volume = p.volume - 5 } else { p.volume = 0 }
+    restart_at_elapsed(mut p, send)
+}
+
+/// Volume is an ffmpeg filter, so it applies on the next (re)start; restart at
+/// the current position keeps the gap to one short buffer refill.
+priv fn restart_at_elapsed(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+    if !p.playing { return }
+    let pos = state.elapsed_s(p, std.sys.Clock.now())
+    state.bump_gen(mut p)
+    p.pos_s = pos
+    p.base_ns = std.sys.Clock.now()
+    p.paused = false
+    send_play(p, send)
+}
+
+priv fn play_next(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+    if p.queue.len() == 0 { return }
+    p.cur = state.next_index(p)
+    p.sel = p.cur
+    start_current(mut p, send)
+}
+
+priv fn play_prev(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+    if p.queue.len() == 0 { return }
+    p.cur = state.prev_index(p)
+    p.sel = p.cur
+    start_current(mut p, send)
+}
+
+priv fn play_sel(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+    let n = p.queue.len()
+    if n == 0 { return }
+    if p.sel >= n { return }
+    p.cur = p.sel
+    start_current(mut p, send)
+}
+
+/// Starts (or restarts) the current track from zero: new generation, fresh clock base.
+priv fn start_current(mut p: state.Player, send: std.sync.Sink<state.Ctl>) needs { std.sys.Env, std.sys.Clock } {
+    state.bump_gen(mut p)
+    p.playing = true
+    p.paused = false
+    p.pos_s = 0
+    p.base_ns = std.sys.Clock.now()
+    p.status = "resolving"
+    send_play(p, send)
+}
+
+priv fn send_play(p: state.Player, send: std.sync.Sink<state.Ctl>) {
+    if p.queue.len() == 0 { return }
+    if p.cur >= p.queue.len() { return }
+    let t = p.queue[p.cur]
+    let c = state.Ctl { gen: p.gen, id: t.id, seek_s: p.pos_s, volume: p.volume }
+    let _ = std.sync.Sink.send<state.Ctl>(send, c)
+}
+
+priv fn cycle_repeat(mut p: state.Player) {
+    if p.repeat == 0 { p.repeat = 1 }
+    else if p.repeat == 1 { p.repeat = 2 }
+    else { p.repeat = 0 }
+}

@@ -1,0 +1,20 @@
+/// senqua: a super-light anonymous YouTube Music player for Linux, written in Blood.
+///
+/// The player process itself is a thin orchestrator: yt-dlp searches and resolves,
+/// ffmpeg decodes, aplay sinks, and Blood renders terminal cells and spawns those
+/// tools. No cookies, no accounts: streams come from anonymous innertube requests
+/// and yt-dlp client doors, in the documented order.
+Package {
+    name: "senqua"
+    version: "0.1.0"
+    entry: "senqua.main"
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "http", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", caps: [.Fs] }
+        Dep { name: "tls.awslc", allow_ffi: true }
+    ]
+    grants: [
+        Grant { via: ["http", "tls", "tls.awslc"], source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true }
+    ]
+}
