@@ -174,7 +174,7 @@ impl SenquaApp {
 
     /// Bottom play bar: cover, track info, transport, seek + volume.
     pub fn playbar(&mut self, ui: &mut egui::Ui) {
-        egui::TopBottomPanel::bottom("playbar")
+        egui::Panel::bottom("playbar")
             .exact_size(92.0)
             .show(ui, |ui| {
                 ui.add_space(6.0);
@@ -353,7 +353,7 @@ impl SenquaApp {
     /// only (the v0.1 behaviour, now centered via a computed dx, never galley
     /// halign).
     pub fn lyrics_panel(&mut self, ui: &mut egui::Ui) {
-        egui::SidePanel::right("lyrics")
+        egui::Panel::right("lyrics")
             .exact_size(330.0)
             .show(ui, |ui| {
                 ui.add_space(6.0);
