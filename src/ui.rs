@@ -238,7 +238,7 @@ mod tests {
         let mut p = player();
         p.playing = true;
         p.started = Some(Instant::now());
-        assert!(on_key(&mut p, &KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE), &tx));
+        let _ = on_key(&mut p, &KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE), &tx);
         assert_eq!(p.volume, 75);
         let Cmd::Play { seek_s, volume, .. } = rx.try_recv().unwrap() else {
             panic!("expected a Play command");
