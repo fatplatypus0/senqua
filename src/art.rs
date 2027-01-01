@@ -139,13 +139,7 @@ mod tests {
     fn big_cover_slot_tracks_the_id() {
         let mut big = BigCover::new();
         assert!(!big.matches("x"));
-        let dynimg = image::DynamicImage::new_rgb8(8, 8);
-        let mut buf = std::io::Cursor::new(Vec::new());
-        dynimg
-            .write_to(&mut buf, image::ImageFormat::Png)
-            .expect("png encode");
-        let img = decode(buf.get_ref()).unwrap();
-        // load_texture needs a context; skip the put and test the state machine.
+        // load_texture needs a context; test the id state machine only.
         big.id = Some("x".to_string());
         assert!(big.matches("x"));
         assert!(big.matches("x") || big.tex.is_none());

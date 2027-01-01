@@ -353,7 +353,7 @@ impl SenquaApp {
                     ui.add_space(ui.available_width() * 0.16);
                     let field_w = (ui.available_width() * 0.6).min(560.0);
                     let search = egui::TextEdit::singleline(&mut self.st.search)
-                        .id(egui::Id::new("senqua-search"))
+                        .id_salt("senqua-search")
                         .hint_text("Search or paste a link  (Ctrl-K)")
                         .desired_width(field_w.max(240.0))
                         .font(FontId::new(14.0, theme::sans()));
