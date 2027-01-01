@@ -1193,8 +1193,9 @@ impl SenquaApp {
                 let gal = ui
                     .painter()
                     .layout_no_wrap(s, FontId::new(sz, fam.clone()), col);
+                let gh = gal.size().y;
                 ui.painter().galley(egui::Pos2::new(text.left() + 8.0, y), gal, col);
-                y += gal.size().y + 2.0;
+                y += gh + 2.0;
             }
             if resp.clicked() {
                 self.play_track(t);
