@@ -20,12 +20,14 @@ pub fn run_app(query: str) -> u8
     let wake = terminal.WakeChannel.open()
     defer terminal.WakeChannel.close(move wake)
 
+    let dir = stream.run_dir()
+
     let config = tui.RunConfig { title: "senqua", tick_ms: 500 }
     let rt = tui.Runtime.new<state.Msg>(80, 24, ui.tokens.Theme.Dark, terminal.caps_from_env(), config)
 
     let status = 0
     scope {
-        let watcher = fork { watcher_loop(ctl_ch, ui_sink) }
+        let watcher = fork { watcher_loop(ctl_ch, ui_sink, dir) }
         let code = tui.run(
             mut rt, mut p, config, wake, ui_ch,
             { mut s, mut v => uiv.draw(s, mut v) },
@@ -63,17 +65,16 @@ priv fn load_queue(mut p: state.Player, query: str) needs { std.sys.Process } {
 }
 
 /// The pipeline owner: one request at a time; everything else queues behind it.
-priv fn watcher_loop(rx: std.sync.Channel<state.Ctl>, sink: std.sync.Sink<state.Msg>) needs { std.sys.Env, std.sys.Process, http.Client } {
+priv fn watcher_loop(rx: std.sync.Channel<state.Ctl>, sink: std.sync.Sink<state.Msg>, dir: str) needs { std.sys.Process, http.Client } {
     loop {
         match (try std.sync.Channel.recv<state.Ctl>(rx)) {
-            .Ok(c) => { run_one(c, sink) },
+            .Ok(c) => { run_one(c, sink, dir) },
             .Err(_) => { return },
         }
     }
 }
 
-priv fn run_one(c: state.Ctl, sink: std.sync.Sink<state.Msg>) needs { std.sys.Env, std.sys.Process, http.Client } {
-    let dir = stream.run_dir()
+priv fn run_one(c: state.Ctl, sink: std.sync.Sink<state.Msg>, dir: str) needs { std.sys.Process, http.Client } {
     stream.stop(dir)
     let url = try { stream.resolve(c.id)? } catch { _ => "" }
     if url == "" {

@@ -142,17 +142,29 @@ pub fn gain_str(v: u64) -> str {
 /// Starts `ffmpeg -i URL | aplay` as one new session (setsid) that writes its
 /// process group id to a pidfile, then BLOCKS until the track ends or the group
 /// is killed — the watcher task calls this, so the UI never blocks.
-pub fn play(url: str, seek_s: u64, volume: u64, dir: str) needs { std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.sys.Nonzero } {
+pub fn play(url: str, seek_s: u64, volume: u64, dir: str) needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
     let gain = gain_str(volume)
-    let script = "exec setsid sh -c 'echo $$ > \"$dir/pids/cur\"; ffmpeg -nostdin -hide_banner -loglevel error -ss $seek_s -i \"$url\" -vn -af volume=$gain -f s16le -ar 44100 -ac 2 pipe:1 | aplay -q -t raw -f S16_LE -r 44100 -c 2' </dev/null >/dev/null 2>\"$dir/last.log\""
-    let out = std.sys.Process.run(std.sys.shell_command("mkdir -p \"$dir/pids\" && $script"))?
+    let script = "mkdir -p \"$dir/pids\" && exec setsid sh -c 'echo $$ > \"$dir/pids/cur\"; ffmpeg -nostdin -hide_banner -loglevel error -ss $seek_s -i \"$url\" -vn -af volume=$gain -f s16le -ar 44100 -ac 2 pipe:1 | aplay -q -t raw -f S16_LE -r 44100 -c 2' </dev/null >/dev/null 2>\"$dir/last.log\""
+    let argv = Vec.new<str>()
+    argv.push("/bin/sh")
+    argv.push("-c")
+    argv.push(script)
+    let out = std.sys.Process.run(std.sys.argv_command(argv))?
 }
 
 /// TERM then KILL the pipeline's process group; safe to call at any time.
-pub fn stop(dir: str) needs { std.sys.Process, std.sys.Env } {
+pub fn stop(dir: str) needs { std.sys.Process } {
     let script = "f=\"$dir/pids/cur\"; if [ -f \"$$f\" ]; then g=$(cat \"$$f\"); kill -s TERM -- -$$g 2>/dev/null; sleep 0.2; kill -s KILL -- -$$g 2>/dev/null; fi; exit 0"
+    sh_run(script)
+}
+
+priv fn sh_run(script: str) needs { std.sys.Process } {
+    let argv = Vec.new<str>()
+    argv.push("/bin/sh")
+    argv.push("-c")
+    argv.push(script)
     let _ = try {
-        std.sys.Process.run(std.sys.shell_command(script))?
+        std.sys.Process.run(std.sys.argv_command(argv))?
         true
     } catch {
         _ => false,
@@ -160,25 +172,15 @@ pub fn stop(dir: str) needs { std.sys.Process, std.sys.Env } {
 }
 
 /// Freezes the pipeline with SIGSTOP: no gap, no rebuffer.
-pub fn pause(dir: str) needs { std.sys.Process, std.sys.Env } {
+pub fn pause(dir: str) needs { std.sys.Process } {
     let script = "f=\"$dir/pids/cur\"; if [ -f \"$$f\" ]; then g=$(cat \"$$f\"); kill -s STOP -- -$$g 2>/dev/null; fi; exit 0"
-    let _ = try {
-        std.sys.Process.run(std.sys.shell_command(script))?
-        true
-    } catch {
-        _ => false,
-    }
+    sh_run(script)
 }
 
 /// Unfreezes it again with SIGCONT.
-pub fn resume(dir: str) needs { std.sys.Process, std.sys.Env } {
+pub fn resume(dir: str) needs { std.sys.Process } {
     let script = "f=\"$dir/pids/cur\"; if [ -f \"$$f\" ]; then g=$(cat \"$$f\"); kill -s CONT -- -$$g 2>/dev/null; fi; exit 0"
-    let _ = try {
-        std.sys.Process.run(std.sys.shell_command(script))?
-        true
-    } catch {
-        _ => false,
-    }
+    sh_run(script)
 }
 
 test "picks the highest-bitrate audio url" {
