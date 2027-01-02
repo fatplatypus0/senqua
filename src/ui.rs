@@ -356,9 +356,7 @@ impl SenquaApp {
                     } else {
                         0.0
                     };
-                    let field_w = ((ui.available_width() - back_w) * 0.55)
-                        .min(520.0)
-                        .max(240.0);
+                    let field_w = ((ui.available_width() - back_w) * 0.55).clamp(240.0, 520.0);
                     let group = back_w + field_w + 40.0;
                     ui.add_space(((ui.available_width() - group) / 2.0).max(0.0));
                     let search = egui::TextEdit::singleline(&mut self.st.search)
