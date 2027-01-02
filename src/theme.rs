@@ -247,9 +247,17 @@ pub const CHIPS: [&str; 10] = [
     "Feel good", "Energy", "Unwind",
 ];
 
-/// `c` at the given unmultiplied alpha (the accent washes, hero gradients).
-pub fn wash(c: Color32, alpha: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha)
+/// `c` at the given alpha, **premultiplied** — the form egui's mesh vertex
+/// colors and painter fills expect ("sRGBA with premultiplied alpha",
+/// epaint/src/mesh.rs:22). Feeding `wash()` (unmultiplied) into a mesh made
+/// the home hero render as a hard red banner in v0.6.0.
+pub fn pm(c: Color32, alpha: u8) -> Color32 {
+    Color32::from_rgba_premultiplied(
+        ((c.r() as u16 * alpha as u16) / 255) as u8,
+        ((c.g() as u16 * alpha as u16) / 255) as u8,
+        ((c.b() as u16 * alpha as u16) / 255) as u8,
+        alpha,
+    )
 }
 
 #[cfg(test)]
@@ -281,6 +289,17 @@ mod tests {
             let c = cp.chars().next().unwrap() as u32;
             assert!((0xe000..=0xf8ff).contains(&c), "not a PUA codepoint: {c:#x}");
         }
+    }
+
+    #[test]
+    fn pm_premultiplies() {
+        let c = Color32::from_rgb(255, 0, 84);
+        let p = pm(c, 128);
+        assert_eq!(p.r(), 128); // 255*128/255
+        assert_eq!(p.g(), 0);
+        assert_eq!(p.b(), 42); // 84*128/255 = 42.1 -> 42
+        assert_eq!(p.a(), 128);
+        assert_eq!(pm(c, 0), Color32::TRANSPARENT);
     }
 
     #[test]
