@@ -6,7 +6,9 @@ description = "Super-light anonymous YouTube Music client with lyrics"
 license = "MIT"
 
 [dependencies]
-egui = "0.38"
+# monochrome_emoji_fonts: bundles NotoEmoji + emoji-icon-font (~1 MB) and
+# puts them in the default FontDefinitions — our fallback chains rely on it.
+egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 eframe = { version = "0.38", default-features = false, features = [
     "glow",
     "default_fonts",
