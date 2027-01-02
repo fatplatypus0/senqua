@@ -92,6 +92,19 @@ synced lyrics.
 
 ## UI invariants (v0.6.0, limusic-derived)
 
+- **Every `FontFamily::Name` used in `theme.rs` must be registered in
+  `fonts.rs::definitions()`** — in v0.6.0 the `icons` family was named but
+  never registered and every icon rendered as tofu; the fonts.rs unit tests
+  fail on any unregistered family now.
+- **The builtin emoji font must stay at the end of every fallback chain**
+  (`fonts.rs::builtin_fallbacks()` reads egui's own `FontDefinitions` so it
+  follows the `monochrome_emoji_fonts` feature) — emoji in titles are tofu
+  without it.
+- **Painter/mesh colors are premultiplied** (epaint mesh.rs:22): washes over
+  meshes/fills go through `theme::pm()`, never `theme::wash()` (unmultiplied
+  — it rendered the home hero as a hard red banner). `port/ui_sim.py::pm`
+  mirrors the math.
+
 - Palette constants come from limusic's `theme.css` via oklch→sRGB;
   `port/ui_sim.py` recomputes them and asserts equality — never hand-pick a
   color without adding it there.

@@ -350,12 +350,21 @@ impl SenquaApp {
                     {
                         self.st.tab = Tab::Home;
                     }
-                    ui.add_space(ui.available_width() * 0.16);
-                    let field_w = (ui.available_width() * 0.6).min(560.0);
+                    // Center the search group in the bar's free space.
+                    let back_w = if self.st.tab == Tab::Player || self.st.tab == Tab::Artist {
+                        34.0
+                    } else {
+                        0.0
+                    };
+                    let field_w = ((ui.available_width() - back_w) * 0.55)
+                        .min(520.0)
+                        .max(240.0);
+                    let group = back_w + field_w + 40.0;
+                    ui.add_space(((ui.available_width() - group) / 2.0).max(0.0));
                     let search = egui::TextEdit::singleline(&mut self.st.search)
                         .id_salt("senqua-search")
                         .hint_text("Search or paste a link  (Ctrl-K)")
-                        .desired_width(field_w.max(240.0))
+                        .desired_width(field_w)
                         .font(FontId::new(14.0, theme::sans()));
                     let r = ui.add(search);
                     self.st.search_focused = r.has_focus();
@@ -482,7 +491,7 @@ impl SenquaApp {
                     let text_rect = Rect::from_min_size(rect.left_top() + Vec2::new(dx, 5.0), gsize);
                     if active {
                         ui.painter()
-                            .rect_filled(text_rect.expand(8.0), 6.0, theme::wash(theme::PRIMARY, 110));
+                            .rect_filled(text_rect.expand(8.0), 6.0, theme::pm(theme::PRIMARY, 90));
                     }
                     ui.painter().galley(text_rect.left_top(), gal, color);
                     if resp.clicked() {
@@ -587,9 +596,9 @@ impl SenquaApp {
     fn home_view(&mut self, ui: &mut egui::Ui) {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             // The hero: the greeting on the cover's light (home.rs: 36px).
-            let hero_h = 92.0;
+            let hero_h = 100.0;
             let (hero_rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), hero_h), Sense::hover());
-            theme::gradient(ui.painter(), hero_rect, theme::wash(theme::PRIMARY, 115), Color32::TRANSPARENT);
+            theme::gradient(ui.painter(), hero_rect, theme::pm(theme::PRIMARY, 70), Color32::TRANSPARENT);
             ui.painter().galley(
                 egui::Pos2::new(hero_rect.left() + 4.0, hero_rect.top() + 24.0),
                 ui.painter().layout_no_wrap(
@@ -804,7 +813,7 @@ impl SenquaApp {
         }
         let hero_h = 200.0;
         let (hero_rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), hero_h), Sense::hover());
-        theme::gradient(ui.painter(), hero_rect, theme::wash(theme::PRIMARY, 150), Color32::TRANSPARENT);
+        theme::gradient(ui.painter(), hero_rect, theme::pm(theme::PRIMARY, 95), Color32::TRANSPARENT);
         ui.painter().galley(
             egui::Pos2::new(hero_rect.left() + 8.0, hero_rect.bottom() - 118.0),
             ui.painter().layout_no_wrap(name.clone(), FontId::new(42.0, theme::head_bold()), FG),
@@ -1089,11 +1098,18 @@ impl SenquaApp {
     /// A grid of tall cards (cards.rs PICK_W 192), as many per row as fit.
     fn pick_grid(&mut self, ui: &mut egui::Ui, salt: (&str, &[Track])) {
         let items: Vec<Track> = salt.1.to_vec();
-        let per = ((ui.available_width() / (theme::PICK_W + 14.0)).floor() as usize).max(1);
+        let gap = 14.0;
+        let avail = ui.available_width();
+        let per = ((avail / (theme::PICK_W + gap)).floor() as usize).max(1);
+        // Cards stretch to fill their row (limusic's shelves fill the width);
+        // capped so a huge window doesn't inflate one row into giants.
+        let card_w = (((avail - (per - 1) as f32 * gap) / per as f32)
+            .min(theme::PICK_W * 1.25))
+        .max(theme::PICK_W);
         for chunk in items.chunks(per) {
             ui.horizontal(|ui| {
                 for t in chunk {
-                    self.pick_card(ui, (salt.0, t.id.as_str(), ""), t);
+                    self.pick_card(ui, (salt.0, t.id.as_str(), ""), t, card_w);
                 }
             });
             ui.add_space(4.0);
@@ -1108,7 +1124,7 @@ impl SenquaApp {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for t in &items {
-                        self.pick_card(ui, (salt.0, t.id.as_str(), ""), t);
+                        self.pick_card(ui, (salt.0, t.id.as_str(), ""), t, theme::PICK_W);
                     }
                 });
             });
@@ -1116,20 +1132,26 @@ impl SenquaApp {
 
     /// One tall card (cards.rs): cover on top, kicker + title + sub under.
     /// Click plays; right-click adds to the queue.
-    fn pick_card(&mut self, ui: &mut egui::Ui, salt: (&str, &str, &str), t: &Track) {
+    fn pick_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        salt: (&str, &str, &str),
+        t: &Track,
+        w: f32,
+    ) {
         ui.push_id(salt, |ui| {
-            let cover_h = theme::PICK_W * 9.0 / 16.0;
+            let cover_h = w * 9.0 / 16.0;
             let (rect, resp) = ui.allocate_exact_size(
-                Vec2::new(theme::PICK_W, cover_h + theme::PICK_TEXT),
+                Vec2::new(w, cover_h + theme::PICK_TEXT),
                 Sense::click(),
             );
-            let cover = Rect::from_min_size(rect.min, Vec2::new(theme::PICK_W, cover_h));
+            let cover = Rect::from_min_size(rect.min, Vec2::new(w, cover_h));
             let text = Rect::from_min_max(cover.left_bottom(), rect.max);
             ui.painter().rect_filled(rect, 10.0, theme::CARD);
             self.paint_cover(ui, cover, &t.id);
             if resp.hovered() {
                 ui.painter()
-                    .rect_filled(cover, 10.0, Color32::from_rgba_unmultiplied(0, 0, 0, 70));
+                    .rect_filled(cover, 10.0, Color32::from_black_alpha(70));
                 let c = cover.center();
                 ui.painter().circle_filled(c, 18.0, theme::ACCENT);
                 theme::paint_centered(
@@ -1141,18 +1163,21 @@ impl SenquaApp {
                     ON_ACCENT,
                 );
             }
+            let max_chars = (w / 6.6).floor().max(10.0) as usize;
             let kicker = theme::truncate("From search", 30);
-            let title = theme::truncate(&t.title, 28);
-            let sub = theme::truncate(&t.uploader, 28);
+            let title = theme::truncate(&t.title, max_chars);
+            let sub = theme::truncate(&t.uploader, max_chars);
             let mut y = text.top() + 7.0;
-            for (s, sz, fam, col) in [
+            for (txt, sz, fam, col) in [
                 (kicker, 10.5, theme::sans(), MUTED_FG),
                 (title, 14.0, theme::sans_semi(), FG),
                 (sub, 12.0, theme::sans(), MUTED_FG),
             ] {
-                let gal = ui
-                    .painter()
-                    .layout_no_wrap(s, FontId::new(sz, fam.clone()), col);
+                let gal = ui.painter().layout_no_wrap(
+                    txt,
+                    FontId::new(sz, fam.clone()),
+                    col,
+                );
                 let gh = gal.size().y;
                 ui.painter().galley(egui::Pos2::new(text.left() + 8.0, y), gal, col);
                 y += gh + 2.0;

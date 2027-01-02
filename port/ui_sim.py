@@ -174,6 +174,34 @@ assert grid_per_row(412.0) == 2
 assert artist_query("  Ado ") == "Ado songs"
 assert artist_query("True North") == "True North songs"
 
+def pm(r: int, g: int, b: int, alpha: int) -> tuple:
+    """Premultiplied color (epaint/src/mesh.rs:22: vertex colors are
+    'sRGBA with premultiplied alpha') — mirrors theme.rs::pm."""
+    return (r * alpha // 255, g * alpha // 255, b * alpha // 255, alpha)
+
+
+def card_width(avail_w: float, gap: float = 14.0) -> tuple:
+    """(per_row, card_w) — ui.rs pick_grid: cards stretch to fill the row,
+    capped at PICK_W * 1.25, floored at PICK_W."""
+    per = max(int(avail_w // (PICK_W + gap)), 1)
+    w = max(min((avail_w - (per - 1) * gap) / per, PICK_W * 1.25), PICK_W)
+    return (per, w)
+
+
+# --- premultiplied washes (the v0.6.0 hard-red-banner bug) -------------------
+assert pm(165, 0, 54, 128) == (82, 0, 27, 128)   # PRIMARY #a50036 at half alpha
+assert pm(165, 0, 54, 0) == (0, 0, 0, 0)         # fully transparent
+assert pm(255, 255, 255, 255) == (255, 255, 255, 255)
+
+# --- flex card grid ----------------------------------------------------------
+per, w = card_width(1180.0)
+assert per == 5 and abs(w - 224.8) < 0.2, (per, w)   # (1180 - 4*14) / 5
+per, w = card_width(412.0)
+assert per == 2 and abs(w - 199.0) < 0.2, (per, w)   # (412 - 14) / 2
+per, w = card_width(180.0)
+assert per == 1 and w == PICK_W                       # tiny window floors at 192
+
+
 # --- greeting -------------------------------------------------------------
 assert greeting(9) == "Good morning"
 assert greeting(14) == "Good afternoon"

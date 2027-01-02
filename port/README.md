@@ -122,6 +122,17 @@ Every token below is transcribed from limusic's own sources
 | Covers: `mqdefault` = 320×180 16:9, no letterbox bars (cards/thumbs); `hq720` = 1280×720 16:9 (player's big cover, 404s sometimes → mqdefault fallback) | yt-dlp `_video.py` thumbnail pattern + YouTube thumbnail CDN naming |
 | `saturating_sub`/`abs_diff` removed in favor of plain layout math in ui.rs (clippy) | CI clippy run |
 
+## v0.6.1 fixes (the tofu-screenshot round)
+
+| Fact | Source |
+|---|---|
+| egui's builtin font names are feature-dependent: with `monochrome_emoji_fonts` `["Ubuntu-Light", "egui-icons", "NotoEmoji-Regular", "emoji-icon-font", "Hack"]`, else `["Ubuntu-Light", "egui-icons", "Hack"]` — so `fonts.rs` reads them from `FontDefinitions::default()` at runtime instead of hardcoding | `epaint/src/text/font_definitions.rs:210-228` (`builtin_font_names`) at tag `0.38.1` |
+| A `FontFamily::Name` that is not in `FontDefinitions::families` renders every glyph as missing (tofu) — `FontProvider::fonts_for_family` returns no fonts for it | `epaint/src/text/font_definitions.rs:237-242` |
+| **Mesh/painter vertex colors are "sRGBA with premultiplied alpha"** — an unmultiplied wash fed into a `Mesh` renders far stronger than intended (the v0.6.0 hard red hero banner); `theme::pm()` converts | `epaint/src/mesh.rs:22` (field `color` doc) |
+| `Color32::from_rgba_premultiplied` is `const` (usable in const contexts) | `ecolor/src/color32.rs:122` |
+| All senqua Material-Icons codepoints re-verified against the upstream `.codepoints` file (home e88a, search e8b6, queue_music e03d, library_music e030, play_arrow e037, pause e034, skip_next e044, skip_previous e045, shuffle e043, repeat e040, repeat_one e041, favorite e87d, favorite_border e87e, volume_up e050, volume_off e04f, lyrics ec0b, music_note e405, chevron_left e5cb, add e145, close e5cd, arrow_upward e5d8, arrow_downward e5db) | `google/material-design-icons` `font/MaterialIcons-Regular.codepoints` at `master` |
+| Card rows stretch to fill the window (`pick_grid`: `card_w = min((avail-(per-1)*gap)/per, PICK_W*1.25)`) — mirrors limusic's full-width shelves | our `ui.rs` + `port/ui_sim.py::card_width` |
+
 ## Invariants kept from earlier versions
 
 - Anonymous only: no cookies, no accounts, in-memory visitor data,
