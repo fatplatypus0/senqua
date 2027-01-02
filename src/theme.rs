@@ -247,11 +247,6 @@ pub const CHIPS: [&str; 10] = [
     "Feel good", "Energy", "Unwind",
 ];
 
-/// `c` at the given unmultiplied alpha (the accent washes, hero gradients).
-pub fn wash(c: Color32, alpha: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha)
-}
-
 /// `c` at the given alpha, **premultiplied** — the form egui's mesh vertex
 /// colors and painter fills expect ("sRGBA with premultiplied alpha",
 /// epaint/src/mesh.rs:22). Feeding `wash()` (unmultiplied) into a mesh made

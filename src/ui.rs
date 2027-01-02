@@ -1103,9 +1103,8 @@ impl SenquaApp {
         let per = ((avail / (theme::PICK_W + gap)).floor() as usize).max(1);
         // Cards stretch to fill their row (limusic's shelves fill the width);
         // capped so a huge window doesn't inflate one row into giants.
-        let card_w = (((avail - (per - 1) as f32 * gap) / per as f32)
-            .min(theme::PICK_W * 1.25))
-        .max(theme::PICK_W);
+        let card_w = ((avail - (per - 1) as f32 * gap) / per as f32)
+            .clamp(theme::PICK_W, theme::PICK_W * 1.25);
         for chunk in items.chunks(per) {
             ui.horizontal(|ui| {
                 for t in chunk {
